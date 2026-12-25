@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Inspect an MCP server, ACP agent or A2A agent card without starting a task."""
+
+import argparse
+import json
+import signal
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+
+LIMIT = 1024 * 1024
+
+
+def receive(stream):
+    data = stream.readline(LIMIT + 1)
+    if len(data) > LIMIT or not data:
+        raise ValueError("missing or oversized response")
+    return json.loads(data)
+
+
+def stdio(protocol, command):
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        def send(**fields):
+            proc.stdin.write(json.dumps({"jsonrpc": "2.0", **fields}).encode() + b"\n")
+            proc.stdin.flush()
+
+        def request(number, method, **params):
+            send(id=number, method=method, params=params)
+            while True:
+                message = receive(proc.stdout)
+                if message.get("jsonrpc") != "2.0":
+                    raise ValueError("expected JSON-RPC 2.0")
+                if "method" in message:
+                    if "id" in message:
+                        send(id=message["id"], error={"code": -32601, "message": "Unsupported"})
+                    continue
+                if message.get("id") != number or "result" not in message:
+                    raise ValueError(f"{method} failed: {message.get('error')}")
+                return message["result"]
+
+        try:
+            client = {"name": "saos-probe", "version": "1"}
+            if protocol == "acp":
+                result = request(1, "initialize", protocolVersion=1,
+                                 clientCapabilities={}, clientInfo=client)
+                if result.get("protocolVersion") != 1:
+                    raise ValueError("unsupported ACP version")
+                return result
+            result = request(1, "initialize", protocolVersion="2025-06-18",
+                             capabilities={}, clientInfo=client)
+            if result.get("protocolVersion") not in ("2024-11-05", "2025-03-26", "2025-06-18"):
+                raise ValueError("unsupported MCP version")
+            send(method="notifications/initialized")
+            if "tools" in result["capabilities"]:
+                result["tools"] = request(2, "tools/list")["tools"]
+            return result
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+def card(url):
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("expected an HTTP(S) origin")
+    endpoint = urllib.parse.urljoin(url, "/.well-known/agent-card.json")
+    with urllib.request.urlopen(endpoint, timeout=10) as response:
+        data = response.read(LIMIT + 1)
+    if len(data) > LIMIT:
+        raise ValueError("oversized card")
+    result = json.loads(data)
+    if not (result.get("name") and (result.get("supportedInterfaces") or result.get("url"))):
+        raise ValueError("missing agent name or interface")
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("protocol", choices=["mcp", "acp", "a2a"])
+    parser.add_argument("target", nargs=argparse.REMAINDER,
+                        help="trusted stdio command and arguments, or an A2A origin")
+    args = parser.parse_args()
+    if not args.target or (args.protocol == "a2a" and len(args.target) != 1):
+        parser.error("provide one origin or a stdio command")
+
+    def timeout(*_):
+        raise TimeoutError("probe timed out")
+
+    signal.signal(signal.SIGALRM, timeout)
+    signal.alarm(60)
+    if args.protocol == "a2a":
+        result = card(args.target[0])
+    else:
+        result = stdio(args.protocol, args.target)
+    print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        sys.exit(f"saos-probe: {exc}")

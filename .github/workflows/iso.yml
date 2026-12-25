@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Build and boot
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+permissions:
+  contents: read
+
+jobs:
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            qemu: qemu-system-x86 ovmf
+            vendor: x64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            qemu: qemu-system-arm qemu-efi-aarch64
+            vendor: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Native builder and emulator
+        run: |
+          test "$(dpkg --print-architecture)" = "${{ matrix.arch }}"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            mmdebstrap squashfs-tools xorriso mtools ca-certificates curl make \
+            python3 openssh-client shellcheck acl qemu-utils ${{ matrix.qemu }}
+          if test -c /dev/kvm; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm || echo "Using software emulation"
+          fi
+      - name: Offline checks
+        run: |
+          shellcheck build/*.sh tests/*.sh rootfs/usr/local/lib/superagentos/enroll
+          make check
+      - name: Build signed-archive Debian base and installer
+        run: |
+          mkdir -p out
+          sudo make iso
+          (cd out && sha256sum -c ./*.sha256)
+      - name: Fetch test-only Codex CLI
+        run: |
+          curl --proto '=https' -fsSL --retry 3 \
+            "https://registry.npmjs.org/@openai/codex/-/codex-0.180.0-linux-${{ matrix.vendor }}.tgz" \
+            -o "$RUNNER_TEMP/codex.tgz"
+      - name: Install on blank qcow2, boot without ISO, run Codex and reboot
+        shell: bash
+        run: |
+          set -o pipefail
+          CODEX_ARCHIVE="$RUNNER_TEMP/codex.tgz" make smoke 2>&1 | tee out/boot-test.log
+      - name: Save test diagnostics
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: logs-${{ matrix.arch }}
+          path: |
+            out/boot-test.log
+            out/test-*/*.log
+          retention-days: 14
+      - name: Save boot-tested media
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: superagentos-${{ matrix.arch }}
+          path: |
+            out/superagentos-*.iso
+            out/superagentos-*.packages.tsv
+            out/superagentos-*.sha256
+          compression-level: 0
+          if-no-files-found: error

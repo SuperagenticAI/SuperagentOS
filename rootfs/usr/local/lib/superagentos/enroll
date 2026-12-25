@@ -33,6 +33,8 @@ if [[ ! -s $key ]]; then
     chmod 0644 "$key.new"
     mv "$key.new" "$key"
 fi
-ssh-keygen -A
+if [[ ! -s /etc/ssh/ssh_host_ed25519_key ]]; then
+    ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key
+fi
 echo 'SuperagentOS SSH host key'
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub

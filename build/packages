@@ -1,8 +1,10 @@
 apt
 bash
+bash-completion
 ca-certificates
 curl
 dbus
+dbus-user-session
 debian-archive-keyring
 dosfstools
 e2fsprogs
@@ -17,6 +19,7 @@ iputils-ping
 jq
 kmod
 less
+libpam-systemd
 live-boot
 live-boot-initramfs-tools
 make
@@ -31,9 +34,10 @@ ripgrep
 rsync
 squashfs-tools
 sudo
-systemd-sysv
 systemd-resolved
+systemd-sysv
 systemd-timesyncd
+tzdata
 udev
 unzip
 util-linux

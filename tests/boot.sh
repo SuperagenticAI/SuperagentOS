@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# This script never passes a host block device to QEMU.
+set -euo pipefail
+umask 022
+cd "$(dirname "$0")/.."
+arch=${ARCH:-$(dpkg --print-architecture)}
+case "$arch" in
+    amd64)
+        machine=q35
+        emulator=qemu-system-x86_64
+        fw=${OVMF_DIR:-/usr/share/OVMF}/OVMF
+        suffix=_4M
+        ;;
+    arm64)
+        machine=virt
+        emulator=qemu-system-aarch64
+        fw=${AAVMF_DIR:-/usr/share/AAVMF}/AAVMF
+        suffix=
+        ;;
+    *) exit 2 ;;
+esac
+name=superagentos-$(<VERSION)-$arch
+iso="$PWD/out/$name.iso"
+[[ -f $iso ]]
+(cd out && sha256sum -c "$name.sha256")
+state=$(mktemp -d)
+logs="$PWD/out/test-$arch"
+mkdir -p "$logs" "$state/www"
+pid="" server=""
+cleanup() {
+    local rc=$?
+    if ((rc)); then
+        tail -n 70 "$logs/"*.log >&2 || true
+    fi
+    for job in "$pid" "$server"; do
+        if [[ -n $job ]]; then kill "$job" 2>/dev/null || true; wait "$job" || true; fi
+    done
+    rm -rf -- "$state"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+ssh-keygen -q -t ed25519 -N '' -f "$state/id"
+python3 tools/seed.py "$state/id.pub" --output "$state/seed.iso"
+qemu-img create -q -f qcow2 "$state/blank.qcow2" 12G
+cp "${fw}_VARS${suffix}.fd" "$state/vars.fd"
+accel=(-accel tcg -cpu max)
+if [[ -w /dev/kvm && $(dpkg --print-architecture) == "$arch" ]]; then
+    accel=(-accel kvm -cpu host)
+fi
+if [[ -n ${QEMU_DATA:-} ]]; then accel+=(-L "$QEMU_DATA"); fi
+port=$((20000 + RANDOM % 10000))
+phase=
+start() {
+    phase=$1
+    shift
+    echo "Booting $arch $phase with ${accel[1]}"
+    "$emulator" -machine "$machine" "${accel[@]}" -m 3072 -smp 2 \
+        -display none -vga none -monitor none -serial "file:$logs/$phase.log" \
+        -drive if=pflash,format=raw,readonly=on,file="${fw}_CODE${suffix}.fd" \
+        -drive if=pflash,format=raw,file="$state/vars.fd" \
+        -drive if=none,id=target,format=qcow2,file="$state/blank.qcow2" \
+        -device virtio-blk-pci,drive=target,serial=SAOS-TEST,bootindex=2 \
+        -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$port-:22 "$@" &
+    pid=$!
+}
+guest() {
+    ssh -F /dev/null -i "$state/id" -p "$port" -o BatchMode=yes -o IdentitiesOnly=yes \
+        -o ConnectTimeout=12 -o ServerAliveInterval=30 -o ServerAliveCountMax=6 \
+        -o UserKnownHostsFile="$state/$phase.known" -o StrictHostKeyChecking=accept-new \
+        agent@127.0.0.1 "$@"
+}
+ready() {
+    local until_time=$((SECONDS + ${BOOT_TIMEOUT:-600})) id
+    while ((SECONDS < until_time)); do
+        kill -0 "$pid" || return 1
+        if id=$(guest 'cat /proc/sys/kernel/random/boot_id' </dev/null 2>"$logs/ssh.log") &&
+            [[ $id =~ ^[0-9a-f-]{36}$ && $id != "${1:-}" ]]; then
+            boot_id=$id
+            echo "SSH ready: $boot_id"
+            return
+        fi
+        sleep 4
+    done
+    echo "Timed out waiting for a new boot" >&2
+    return 1
+}
+poweroff() {
+    guest 'sudo -n systemctl poweroff' || [[ $? == 255 ]]
+    for _ in {1..90}; do
+        if ! kill -0 "$pid" 2>/dev/null; then wait "$pid"; pid=; return; fi
+        sleep 2
+    done
+    return 1
+}
+start live -no-reboot -device virtio-scsi-pci,id=scsi \
+    -drive if=none,id=live,format=raw,media=cdrom,readonly=on,file="$iso" \
+    -device scsi-cd,drive=live,bus=scsi.0,bootindex=1 \
+    -drive if=none,id=seed,format=raw,media=cdrom,readonly=on,file="$state/seed.iso" \
+    -device scsi-cd,drive=seed,bus=scsi.0
+ready
+live_id=$boot_id
+guest 'bash -seuo pipefail' <<'LIVE'
+saos info | jq -e '.live and .passwordless_root'
+saos disks | jq -e 'any(.blockdevices[]; .path == "/dev/vda" and .serial == "SAOS-TEST")'
+sudo -n sa-install /dev/vda
+if sudo -n sa-install /dev/vda --confirm-blank /dev/vdb; then exit 1; fi
+sudo -n sa-install /dev/vda --confirm-blank /dev/vda
+if sudo -n sa-install /dev/vda; then exit 1; fi
+LIVE
+poweroff
+start installed
+ready "$live_id"
+first_id=$boot_id
+# Serve only a tiny package and optional test fixture on the QEMU host gateway.
+mkdir -p "$state/pkg/DEBIAN" "$state/pkg/usr/share/saos-test"
+chmod 755 "$state/pkg/DEBIAN"
+cat > "$state/pkg/DEBIAN/control" <<'PKG'
+Package: saos-test
+Version: 1
+Architecture: all
+Maintainer: SuperagentOS CI <ci@example.invalid>
+Description: Offline persistence probe
+PKG
+echo installed > "$state/pkg/usr/share/saos-test/result"
+dpkg-deb --root-owner-group --build "$state/pkg" "$state/www/test.deb"
+if [[ -n ${CODEX_ARCHIVE:-} ]]; then cp "$CODEX_ARCHIVE" "$state/www/codex.tgz"; fi
+python3 -u -m http.server 0 --bind 127.0.0.1 --directory "$state/www" > "$logs/http.log" 2>&1 &
+server=$!
+for _ in {1..40}; do
+    http_port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' "$logs/http.log")
+    if [[ -n $http_port ]]; then break; fi
+    sleep .25
+done
+[[ $http_port =~ ^[0-9]+$ ]]
+url=http://10.0.2.2:$http_port
+digest=$(sha256sum "$state/www/test.deb" | cut -d' ' -f1)
+guest "bash -seuo pipefail -- $url $digest $arch" <<'INSTALLED'
+saos info | jq -e '.live == false and .passwordless_root and (.tools | all(. != null))'
+test "$(dpkg --print-architecture)" = "$3"
+test "$(findmnt -no FSTYPE /)" = ext4
+test "$(findmnt -no FSTYPE /boot/efi)" = vfat
+test "$(id -un)" = agent
+for service in nftables systemd-networkd systemd-resolved ssh; do systemctl is-active "$service"; done
+ip -4 route show default | grep -w default
+curl -fsS --max-time 45 "$1/test.deb" -o /tmp/test.deb
+echo "$2  /tmp/test.deb" | sha256sum -c -
+sudo -n apt-get install -y /tmp/test.deb
+cd /work
+systemd-run --user --wait --pipe --working-directory=/work python3 -c 'from pathlib import Path; Path("result").write_text(str(sum(range(101))))'
+test "$(cat result)" = 5050
+cat /etc/machine-id > machine
+if sudo -n sa-install /dev/vda; then exit 1; fi
+INSTALLED
+guest "cat > /work/protocols.py && python3 /work/protocols.py -v" < tests/protocols.py
+if [[ -n ${CODEX_ARCHIVE:-} ]]; then
+    guest "cat > /work/agent.py" < tests/agent.py
+    guest "bash -seuo pipefail -- $url $arch" < tests/codex.sh
+fi
+echo 'Rebooting installed system'
+guest 'sudo -n systemctl reboot' || [[ $? == 255 ]]
+ready "$first_id"
+guest 'bash -seuo pipefail' <<'REBOOT'
+saos info | jq -e '.live == false and .passwordless_root'
+cmp /work/machine /etc/machine-id
+test "$(cat /work/result)" = 5050
+test "$(cat /usr/share/saos-test/result)" = installed
+dpkg-query -W saos-test
+ip -4 route show default | grep -w default
+REBOOT
+poweroff
+echo "PASS $name: UEFI install, disk-only boot, network, apt, user job, reboot and persistence"

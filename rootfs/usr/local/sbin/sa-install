@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Offline UEFI installer. Only a named, blank, internal disk is eligible."""
+
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import subprocess
+import sys
+import tempfile
+import uuid
+
+MEDIA = Path("/run/live/medium/live")
+KEY = Path("/etc/superagentos/authorized_keys")
+EFI = {"x86_64": ("x86_64-efi", "BOOTX64.EFI", "ttyS0"),
+       "aarch64": ("arm64-efi", "BOOTAA64.EFI", "ttyAMA0")}
+
+
+def run(*cmd, **kw):
+    return subprocess.run(cmd, check=True, text=True, **kw)
+
+
+def read(*cmd):
+    return run(*cmd, stdout=subprocess.PIPE).stdout.strip()
+
+
+def require(ok, message):
+    if not ok:
+        raise SystemExit(f"sa-install: {message}")
+
+
+def validate(d, disk):
+    require(d["path"] == disk and d["type"] == "disk", "expected a whole disk")
+    require(not d["ro"] and not d["rm"] and d["tran"] != "usb",
+            "read-only, removable and USB media are excluded")
+    require(d["size"] >= 8 * 1024**3, "need at least 8 GiB")
+    require(not (d.get("children") or d["fstype"] or d["pttype"]
+                 or any(d["mountpoints"] or [])), "disk is in use or contains data")
+
+
+def probe(disk):
+    run("udevadm", "settle", "--timeout=30")
+    data = json.loads(read("lsblk", "-Jb", "--tree", "-o",
+                           "PATH,TYPE,SIZE,SERIAL,TRAN,RO,RM,FSTYPE,PTTYPE,MOUNTPOINTS", disk))
+    device, = data["blockdevices"]
+    validate(device, disk)
+    require(not read("wipefs", "--no-act", "--noheadings", "--output", "TYPE", disk),
+            "disk has existing signatures")
+    sysdir = Path("/sys/block") / Path(disk).name
+    require(not list((sysdir / "holders").iterdir()), "disk has holders")
+    return device, (sysdir / "diskseq").read_text()
+
+
+@contextlib.contextmanager
+def mount(dev, path):
+    path.mkdir(parents=True, exist_ok=True)
+    run("mount", dev, path)
+    try:
+        yield
+    finally:
+        run("umount", path)
+
+
+def loader(stage, root_id):
+    fmt, name, console = EFI[platform.machine()]
+    cfg = stage / "grub.cfg"
+    cfg.write_text(f"""search --no-floppy --fs-uuid --set=root {root_id}
+linux /vmlinuz root=UUID={root_id} ro rootwait console=tty0 console={console},115200n8
+initrd /initrd.img
+boot
+""")
+    image = stage / name
+    run("grub-mkstandalone", f"--format={fmt}", "--locales=", "--fonts=",
+        "--modules=part_gpt ext2 search search_fs_uuid linux normal",
+        "-o", image, f"boot/grub/grub.cfg={cfg}")
+    return image
+
+
+def install(disk, identity, stage):
+    root_id = str(uuid.uuid4())
+    image = loader(stage, root_id)
+    require(probe(disk) == identity, "target changed")
+    print(f"Partitioning {disk}", flush=True)
+    run("sfdisk", "--lock=yes", "--wipe=never", "--wipe-partitions=never", disk,
+        input="label: gpt\nsize=512MiB, type=U\ntype=L\n")
+    run("udevadm", "settle", "--timeout=30")
+    prefix = disk + ("p" if disk[-1].isdigit() else "")
+    esp, root = prefix + "1", prefix + "2"
+    for part in (esp, root):
+        require(read("lsblk", "-ndo", "PKNAME", part) == Path(disk).name,
+                "unexpected partition parent")
+    run("mkfs.fat", "-F", "32", "-n", "SAOS_EFI", esp)
+    run("mkfs.ext4", "-q", "-U", root_id, "-L", "SAOS_ROOT", root)
+    esp_id = read("blkid", "-p", "-s", "UUID", "-o", "value", esp)
+    require(re.fullmatch(r"[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}", esp_id), "invalid ESP ID")
+    target = stage / "target"
+    with mount(root, target):
+        print("Extracting clean image", flush=True)
+        run("unsquashfs", "-no-progress", "-strict-errors", "-f", "-d", target,
+            MEDIA / "filesystem.squashfs")
+        (target / "etc/fstab").write_text(
+            f"UUID={root_id} / ext4 defaults,errors=remount-ro 0 1\n"
+            f"UUID={esp_id} /boot/efi vfat umask=0077 0 2\n")
+        run("install", "-m0644", KEY, target / KEY.relative_to("/"))
+        for alias in ("vmlinuz", "initrd.img"):
+            require((target / alias).is_file(), f"missing {alias}")
+        with mount(esp, target / "boot/efi"):
+            boot = target / "boot/efi/EFI/BOOT"
+            boot.mkdir(parents=True)
+            (boot / image.name).write_bytes(image.read_bytes())
+    print("Installation complete. Power off, detach both media and boot the disk.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("disk", help="whole device path from saos disks")
+    parser.add_argument("--confirm-blank", metavar="DISK",
+                        help="repeat the exact target to write it (default: inspect only)")
+    args = parser.parse_args()
+    disk = args.disk
+    require(re.fullmatch(r"/dev/(?:[vs]d[a-z]+|nvme[0-9]+n[0-9]+)", disk),
+            "use a direct SATA/SCSI, virtio or NVMe whole-disk path")
+    require(os.geteuid() == 0 and "boot=live" in Path("/proc/cmdline").read_text().split()
+            and Path("/sys/firmware/efi").is_dir() and platform.machine() in EFI,
+            "requires a SuperagentOS live UEFI boot as root")
+    require(MEDIA.joinpath("SuperagentOS").is_file() and KEY.is_file(),
+            "missing live medium or enrollment")
+    with open("/run/sa-install.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        identity = probe(disk)
+        print(json.dumps(identity[0], sort_keys=True), flush=True)
+        if args.confirm_blank is None:
+            print("Inspection only. No data written.")
+            return
+        require(args.confirm_blank == disk, "confirmation must repeat the target")
+        run("ssh-keygen", "-lf", KEY)
+        run("sha256sum", "--check", "filesystem.sha256", cwd=MEDIA)
+        # Never recursively clean a mountpoint if unmount fails.
+        stage = Path(tempfile.mkdtemp(prefix="sa-install.", dir="/run"))
+        install(disk, identity, stage)
+        (stage / "target").rmdir()
+        for path in stage.iterdir():
+            path.unlink()
+        stage.rmdir()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        sys.exit(f"sa-install: {exc}")
