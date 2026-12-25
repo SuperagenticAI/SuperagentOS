@@ -1,0 +1,15 @@
+SuperagentOS
+
+The original SuperagentOS build tools, installer, system configuration and
+documentation are distributed under the Apache License, Version 2.0.
+
+The image build pulls Debian packages from signed Debian archives. Those
+components retain their respective licenses. The installed system includes
+package notices under /usr/share/doc. Consult the package manifest for each
+image. The bootloader is built from Debian's GRUB packages.
+
+Design references
+https://github.com/omacom/omarchy
+https://github.com/pingdotgg/t3os
+
+No source files from either reference project are included.

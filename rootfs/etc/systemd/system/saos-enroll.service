@@ -1,0 +1,12 @@
+[Unit]
+Description=Prepare SuperagentOS SSH identity and operator key
+After=local-fs.target systemd-udev-trigger.service
+Before=ssh.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/superagentos/enroll
+RemainAfterExit=yes
+TimeoutStartSec=100
+StandardOutput=journal+console
+StandardError=journal+console

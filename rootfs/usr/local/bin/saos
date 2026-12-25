@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Describe this machine to programs over stdout. No background agent required."""
+
+import argparse
+import json
+import os
+import platform
+import shutil
+import subprocess
+from pathlib import Path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["info", "disks"])
+    args = parser.parse_args()
+    if args.command == "disks":
+        os.execvp("lsblk", ["lsblk", "--json", "--bytes", "--paths", "--output",
+                            "PATH,TYPE,SERIAL,SIZE,TRAN,RO,RM,FSTYPE,PTTYPE,MOUNTPOINTS"])
+    tools = ("bash", "python3", "git", "rg", "jq", "curl", "make", "systemd-run", "apt-get")
+    report = {
+        "schema": 1,
+        "os": platform.freedesktop_os_release()["PRETTY_NAME"],
+        "arch": platform.machine(),
+        "kernel": platform.release(),
+        "live": "boot=live" in Path("/proc/cmdline").read_text().split(),
+        "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
+        "workspace": "/work",
+        "workspace_free_bytes": shutil.disk_usage("/work").free,
+        "cpus": len(os.sched_getaffinity(0)),
+        "tools": {tool: shutil.which(tool) for tool in tools},
+        "passwordless_root": subprocess.run(
+            ["sudo", "-n", "true"], stderr=subprocess.DEVNULL
+        ).returncode == 0,
+    }
+    print(json.dumps(report, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

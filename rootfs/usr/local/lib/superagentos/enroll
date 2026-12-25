@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Run before sshd. Only live media can enroll from removable storage.
+set -euo pipefail
+umask 077
+key=/etc/superagentos/authorized_keys
+if [[ ! -s $key ]]; then
+    grep -qw 'boot=live' /proc/cmdline || {
+        echo 'Installed system lacks an operator key. Boot trusted recovery media.' >&2
+        exit 1
+    }
+    echo 'SuperagentOS live. Waiting for SAOS_SEED containing agent.pub.'
+    seed=/dev/disk/by-label/SAOS_SEED
+    for _ in {1..60}; do
+        [[ -b $seed ]] && break
+        sleep 1
+    done
+    [[ -b $seed ]] || { echo 'Missing SAOS_SEED. SSH remains closed.' >&2; exit 1; }
+    dir=$(mktemp -d /run/enroll.XXXXXXXX)
+    cleanup() {
+        if mountpoint -q "$dir"; then umount "$dir"; fi
+        rmdir "$dir"
+        rm -f "$key.new"
+    }
+    trap cleanup EXIT
+    mount -t iso9660,vfat -o ro,nosuid,nodev,noexec "$seed" "$dir"
+    [[ -f "$dir/agent.pub" && ! -L "$dir/agent.pub" ]]
+    [[ $(stat -c %s "$dir/agent.pub") -le 4096 ]]
+    # Do not import comments, SSH options, extra keys or other seed files.
+    awk 'NR != 1 || $1 != "ssh-ed25519" || NF < 2 { exit 1 }
+         { print $1, $2 } END { if (NR != 1) exit 1 }' "$dir/agent.pub" > "$key.new"
+    ssh-keygen -lf "$key.new" >/dev/null
+    chmod 0644 "$key.new"
+    mv "$key.new" "$key"
+fi
+ssh-keygen -A
+echo 'SuperagentOS SSH host key'
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub

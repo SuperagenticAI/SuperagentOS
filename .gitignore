@@ -1,0 +1,11 @@
+/out/
+*.iso
+*.qcow2
+*.img
+*.pem
+*.key
+*.pub
+.env
+__pycache__/
+*.pyc
+.DS_Store
