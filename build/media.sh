@@ -90,11 +90,7 @@ EOF
 chroot "$root" grub-mkstandalone --format="$efi" --locales="" --fonts="" \
     --modules="part_gpt part_msdos fat iso9660 search search_fs_file linux normal" \
     --output=/tmp/live.efi "boot/grub/grub.cfg=/tmp/live.cfg"
-esp="$media/boot/esp.img"
-truncate -s 32M "$esp"
-mformat -i "$esp" -v SAOS_EFI ::
-mmd -i "$esp" ::/EFI ::/EFI/BOOT
-mcopy -i "$esp" "$root/tmp/live.efi" "::/EFI/BOOT/$filename"
+install -Dm644 "$root/tmp/live.efi" "$media/EFI/BOOT/$filename"
 rm "$root/tmp/live.efi" "$root/tmp/live.cfg"
 
 # shellcheck disable=SC2016 # These variables are dpkg-query fields.
@@ -102,9 +98,7 @@ chroot "$root" dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package
     | LC_ALL=C sort > "$media/packages.tsv"
 mksquashfs "$root" "$media/live/filesystem.squashfs" -noappend -comp zstd -Xcompression-level 6 -no-progress
 (cd "$media/live" && sha256sum filesystem.squashfs > filesystem.sha256)
-xorriso -as mkisofs -r -J -iso-level 3 -V SUPERAGENTOS \
-    -e boot/esp.img -no-emul-boot -efi-boot-part --efi-boot-image \
-    --protective-msdos-label -o "$work/$name.iso" "$media"
+bash build/pack.sh "$media" "$filename" "$work/$name.iso"
 cp "$media/packages.tsv" "out/$name.packages.tsv"
 mv "$work/$name.iso" "out/$name.iso"
 (cd out && sha256sum "$name.iso" "$name.packages.tsv" > "$name.sha256")
