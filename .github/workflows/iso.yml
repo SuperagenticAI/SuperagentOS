@@ -47,7 +47,7 @@ jobs:
         run: |
           mkdir -p out
           sudo make iso
-          (cd out && sha256sum -c ./*.sha256)
+          make verify
       - name: Fetch test-only Codex CLI
         run: |
           curl --proto '=https' -fsSL --retry 3 \

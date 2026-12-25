@@ -30,7 +30,7 @@ sudo apt-get install qemu-system-x86 ovmf
 
 make check
 sudo make iso
-(cd out && sha256sum -c ./superagentos-*.sha256)
+make verify
 make smoke
 ```
 

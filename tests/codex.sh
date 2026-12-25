@@ -9,7 +9,8 @@ case "$2" in
 esac
 curl -fsS --max-time 300 "$1/codex.tgz" -o codex.tgz
 echo "$sha  codex.tgz" | sha256sum -c -
-tar xzf codex.tgz --strip-components=3 "package/vendor/$(uname -m)-unknown-linux-musl/bin/codex"
-export PATH="/work/bin:$PATH"
+vendor="package/vendor/$(uname -m)-unknown-linux-musl"
+tar xzf codex.tgz --strip-components=3 "$vendor/bin/codex" "$vendor/codex-resources/bwrap"
+export PATH="/work/bin:/work/codex-resources:$PATH"
 codex --version
 python3 /work/agent.py

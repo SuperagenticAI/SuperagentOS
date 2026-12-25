@@ -22,6 +22,10 @@ builds from the single stable suite, without later security or point updates.
 Use it for isolated tests. All installed guests get the public HTTPS sources.
 Apply updates before connecting a guest to an untrusted network.
 
+Run `make verify` to check the ISO and manifest checksums, El Torito and GPT
+entries, matching EFI loaders, the compressed filesystem checksum, the guest
+programs and the absence of enrolled keys or an initialized machine ID.
+
 Run `make smoke` to test an existing artifact. For the same Codex gate used in
 CI, point `CODEX_ARCHIVE` at the appropriate unmodified npm tarball. The guest
 checks its pinned SHA-256 before extracting the CLI. For example, on AMD64 use

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Inspect an ISO without mounting it or executing any code from the image.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+arch=${ARCH:-$(dpkg --print-architecture)}
+case "$arch" in
+    amd64) file=BOOTX64.EFI ;;
+    arm64) file=BOOTAA64.EFI ;;
+    *) exit 2 ;;
+esac
+name=superagentos-$(<VERSION)-$arch
+(cd out && sha256sum -c "$name.sha256")
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+xorriso -report_about WARNING -osirrox on -indev "out/$name.iso" \
+    -extract /boot/esp.img "$tmp/esp.img" \
+    -extract "/EFI/BOOT/$file" "$tmp/$file" \
+    -extract /packages.tsv "$tmp/packages.tsv" \
+    -extract /live/filesystem.squashfs "$tmp/filesystem.squashfs" \
+    -extract /live/filesystem.sha256 "$tmp/filesystem.sha256" \
+    -report_el_torito plain -report_system_area plain > "$tmp/report"
+grep -E 'El Torito boot img.*UEFI' "$tmp/report"
+grep -F 'EFI boot partition' "$tmp/report"
+mcopy -i "$tmp/esp.img" "::/EFI/BOOT/$file" "$tmp/loader"
+cmp "$tmp/$file" "$tmp/loader"
+cmp "out/$name.packages.tsv" "$tmp/packages.tsv"
+(cd "$tmp" && sha256sum -c filesystem.sha256)
+fs="$tmp/filesystem.squashfs"
+unsquashfs -cat "$fs" etc/os-release | grep -Fx "BUILD_ID=\"$name\""
+unsquashfs -cat "$fs" etc/machine-id > "$tmp/machine-id"
+test ! -s "$tmp/machine-id"
+unsquashfs -ls "$fs" > "$tmp/list"
+if grep -E '/(authorized_keys|ssh_host_.*_key|random-seed)$' "$tmp/list"; then
+    echo "Found embedded machine identity" >&2
+    exit 1
+fi
+for program in bin/saos bin/saos-probe sbin/sa-install lib/superagentos/enroll; do
+    unsquashfs -cat "$fs" "usr/local/$program" | cmp "rootfs/usr/local/$program" -
+done
+echo "PASS $name: EFI, filesystem, manifest, identity and guest programs"

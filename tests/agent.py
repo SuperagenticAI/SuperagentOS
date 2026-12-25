@@ -36,7 +36,7 @@ class Responses(BaseHTTPRequestHandler):
 
 
 def main():
-    with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Responses) as server:
+    with tempfile.TemporaryDirectory(dir=Path.cwd()) as tmp, HTTPServer(("127.0.0.1", 0), Responses) as server:
         server.seen = False
         Thread(target=server.serve_forever, daemon=True).start()
         env = {"PATH": os.environ["PATH"], "HOME": tmp, "CODEX_HOME": tmp,
@@ -45,6 +45,7 @@ def main():
         Path(tmp, "config.toml").write_text(f'''
 model = "gpt-5.4"
 model_provider = "fixture"
+approval_policy = "never"
 [model_providers.fixture]
 name = "fixture"
 base_url = "{url}"
