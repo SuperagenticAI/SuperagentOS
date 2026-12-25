@@ -24,7 +24,7 @@ mkdir -p "$media/live" "$media/boot"
 # Do not import the checkout owner's uid, gid or private umask into /etc.
 while IFS= read -r -d '' file; do
     install -Dm644 "$file" "$root/${file#rootfs/}"
-done < <(find rootfs -type f -print0)
+done < <(find rootfs -type f ! -name '*.pyc' -print0)
 install -Dm644 LICENSE "$root/usr/share/doc/superagentos/LICENSE"
 install -Dm644 NOTICE "$root/usr/share/doc/superagentos/NOTICE"
 install -Dm644 VERSION "$root/etc/superagentos/version"
@@ -96,7 +96,8 @@ rm "$root/tmp/live.efi" "$root/tmp/live.cfg"
 # shellcheck disable=SC2016 # These variables are dpkg-query fields.
 chroot "$root" dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' \
     | LC_ALL=C sort > "$media/packages.tsv"
-mksquashfs "$root" "$media/live/filesystem.squashfs" -noappend -comp zstd -Xcompression-level 6 -no-progress
+mksquashfs "$root" "$media/live/filesystem.squashfs" -root-mode 755 -root-uid 0 -root-gid 0 \
+    -noappend -comp zstd -Xcompression-level 6 -no-progress
 (cd "$media/live" && sha256sum filesystem.squashfs > filesystem.sha256)
 bash build/pack.sh "$media" "$filename" "$work/$name.iso"
 cp "$media/packages.tsv" "out/$name.packages.tsv"

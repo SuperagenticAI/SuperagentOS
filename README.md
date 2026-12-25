@@ -1,5 +1,7 @@
 # SuperagentOS
 
+**The Agent Operating System for Autonomous Intelligence.**
+
 SuperagentOS is a headless, installable Linux distribution for a single trusted
 agent operator per machine. The alpha builds a Debian 13 userspace and kernel,
 adds the SuperagentOS installer, boot configuration and machine interfaces, and
@@ -13,6 +15,21 @@ The `agent` account has unrestricted passwordless sudo. Use an isolated VM or
 dedicated spare machine, never a shared host. The target is unencrypted. The
 installer writes a new partition table. Use an empty disk whose contents you
 can afford to lose. Start with the disposable VM test below.
+
+## What the alpha can do
+
+- **[Persistent memory](docs/experience.md)** stores notes on the installed
+  filesystem and detects changes to the files they depend on.
+- **[Recursive tasks](docs/experience.md)** let an operator-selected executable
+  delegate work, process child results and leave an inspectable task tree.
+- **[Independent verification](docs/verification.md)** runs a submitted CLI
+  program in a fresh VM. The QA operator owns the test suite, expectations,
+  comparison and evidence on a separate machine. The builder receives a verdict.
+  A [private GitHub Actions template](examples/private-qa.yml) can post a
+  commit status without sharing tests with the source repository.
+
+A task marked completed has finished execution. Only the external QA controller
+can issue a trusted verification result for the exact artifact.
 
 ## Build and test
 
@@ -32,6 +49,7 @@ make check
 sudo make iso
 make verify
 make smoke
+make qa-smoke
 ```
 
 Builds use ordinary files in a temporary staging directory. The boot test runs as
@@ -43,8 +61,9 @@ Expect software emulation to take considerably longer.
 
 [Build and boot](.github/workflows/iso.yml) runs on pushes to main, version tags,
 pull requests and manual dispatch. Each architecture has its own runner and
-artifact. Only the ISO that passed installation, disk-only boot and reboot
-is uploaded, alongside its package manifest and SHA-256 file. CI additionally
+artifact. Upload requires installation, disk-only boot, reboot, persistent
+memory and recursive task checks, and two public QA fixtures. Each image is
+accompanied by its package manifest and SHA-256 file. CI additionally
 uses a pinned test-only Codex CLI and an offline model fixture. See
 [validation](docs/validation.md) for scope and reproduction.
 
@@ -115,6 +134,9 @@ outlive an SSH connection. For example, run this on the installed guest.
 ```sh
 cd /work
 saos info | jq .
+printf 'initial checkout' | saos memory put project
+saos memory get project
+saos task list
 systemd-run --user --unit=job-1 --working-directory=/work \
   python3 -c 'from pathlib import Path; Path("result").write_text("done")'
 journalctl --user -u job-1

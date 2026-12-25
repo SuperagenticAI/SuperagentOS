@@ -153,6 +153,13 @@ test "$(cat result)" = 5050
 cat /etc/machine-id > machine
 if sudo -n sa-install /dev/vda; then exit 1; fi
 INSTALLED
+guest 'cat > /work/worker && chmod 700 /work/worker' < examples/sum-worker.py
+guest 'bash -seuo pipefail' <<'TASK'
+cd /work
+saos task run '1 100' --worker ./worker --max-depth 2 > run.json
+jq -e '.result == "5050" and .status == "completed"' run.json
+saos memory put sum --source result < run.json
+TASK
 guest "cat > /work/protocols.py && python3 /work/protocols.py -v" < tests/protocols.py
 if [[ -n ${CODEX_ARCHIVE:-} ]]; then
     guest "cat > /work/agent.py" < tests/agent.py
@@ -164,7 +171,18 @@ ready "$first_id"
 guest 'bash -seuo pipefail' <<'REBOOT'
 saos info | jq -e '.live == false and .passwordless_root'
 cmp /work/machine /etc/machine-id
-test "$(cat /work/result)" = 5050
+cd /work
+test "$(cat result)" = 5050
+saos memory get sum | jq -e '(.stale == false) and (.value | fromjson | .result == "5050")'
+saos task show "$(jq -r .run run.json)" | jq -e '.status == "completed" and (.tasks | length == 7)'
+echo changed > result
+rc=0
+saos memory get sum > stale.json || rc=$?
+test "$rc" = 3
+jq -e '.stale and (has("value") | not)' stale.json
+saos memory forget sum
+printf 5050 > result
+echo 'PASS recursive workers, durable trace, memory and invalidation'
 test "$(cat /usr/share/saos-test/result)" = installed
 dpkg-query -W saos-test
 ip -4 route show default | grep -w default

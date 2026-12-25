@@ -2,10 +2,11 @@
 
 ## Reproduce the test gates
 
-Run `make check` from the checkout with Bash, GNU Make, Python 3, OpenSSH
+Run `make check` from the checkout with Bash, GNU Make, Python 3.11+, OpenSSH
 client tools and xorriso. These tests use synthetic disk metadata and temporary
 files. They exercise rejection of unsafe targets, key validation, a round trip
-through a seed ISO, stdio negotiation and HTTP agent-card discovery.
+through a seed ISO, stdio negotiation, HTTP agent-card discovery, concurrent
+memory updates, stale inputs, nested delegation and controller failure modes.
 
 Use [the build instructions](../README.md#build-and-test) to create the media.
 A clean build calls `build/bootstrap.sh` with a new temporary directory. It
@@ -24,7 +25,8 @@ Apply updates before connecting a guest to an untrusted network.
 
 Run `make verify` to check the ISO and manifest checksums, El Torito and GPT
 entries, matching EFI loaders, the compressed filesystem checksum, the guest
-programs and the absence of enrolled keys or an initialized machine ID.
+programs, root directory ownership and mode, and the absence of enrolled keys or an
+initialized machine ID.
 
 Run `make smoke` to test an existing artifact. For the same Codex gate used in
 CI, point `CODEX_ARCHIVE` at the appropriate unmodified npm tarball. The guest
@@ -56,16 +58,28 @@ external inference, generated code execution or API cost.
 4. Download a tiny test package over the user-mode network from a temporary host
    HTTP server. Verify its hash and install through APT. Launch a Python job via
    the systemd user manager, check its output under `/work`, exercise protocol
-   probes and, when configured, Codex.
+   probes and, when configured, Codex. Run a seven-task recursive worker tree
+   and store its receipt in a memory note bound to the result file.
 5. Reboot. Require a new kernel boot ID with the same SSH identity, machine ID,
-   Python result and installed package. Check the network again. Only report
-   PASS after shutdown. All private test keys and qcow2 files are temporary.
+   Python result, task tree, memory note and installed package. Modify the
+   result file, require stale status with the note withheld, then forget it.
+   Check the network again. Only report PASS after shutdown. All private test keys
+   and qcow2 files are temporary.
 
 A successful run tests emulated hardware, DHCP and guest-to-host TCP. It does
 not certify public DNS, vendor services, hardware firmware, kernel upgrades,
 Secure Boot or physical installation. For a failed run, inspect
 `out/test-<arch>/live.log`, `installed.log`, `ssh.log` and `http.log`. The
 test never uploads an operator key, installed disk or seed.
+
+## Controller integration test
+
+Run `make qa-smoke` after building an image. Two additional diskless VMs
+exercise the [independent controller](verification.md). A correct CLI must
+pass both cases. A second executable exits zero and prints its own invented
+pass report. QA must reject that output. The script checks the public receipt
+fields, the private evidence, exit codes and suppression of guest stderr.
+Both fixtures are public. This test uses no production suite or CI credentials.
 
 ## Optional client checks
 

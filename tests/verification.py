@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: Apache-2.0
+"""QA controller contract tests. All data here is synthetic and public."""
+
+import contextlib
+import io
+import json
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path("tools").resolve()))
+import qa
+
+
+class Verification(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        folder = Path(temp.name)
+        self.evidence = folder / "private"
+        self.artifact = folder / "program"
+        self.artifact.write_bytes(b"candidate bytes")
+        self.iso = folder / "image"
+        self.iso.write_bytes(b"trusted-mock-image")
+        self.suite = folder / "policy"
+        self.suite.write_text(json.dumps([
+            {"stdin": "probe A", "stdout": "private answer"},
+            {"stdin": "probe B", "stdout": "another secret"},
+        ]))
+        self.argv = ["qa", "--suite", str(self.suite), "--artifact", str(self.artifact),
+                     "--sha256", qa.sha(self.artifact.read_bytes()), "--iso", str(self.iso),
+                     "--iso-sha256", qa.sha(self.iso.read_bytes()), "--arch", "amd64",
+                     "--evidence", str(self.evidence)]
+        machine = patch.object(qa, "machine")
+        self.machine = machine.start()
+        self.addCleanup(machine.stop)
+        self.guest = self.machine.return_value.__enter__.return_value
+        self.guest.evaluate.side_effect = [(0, b"private answer"), (0, b"another secret")]
+
+    def invoke(self, status, saved=True):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.object(sys, "argv", self.argv), contextlib.redirect_stdout(stdout), \
+                contextlib.redirect_stderr(stderr):
+            self.assertEqual(qa.main(), qa.CODES[status])
+        self.assertEqual(stderr.getvalue(), "")
+        response = json.loads(stdout.getvalue())
+        self.assertEqual(response.keys(), {"id", "verdict", "artifact_sha256"})
+        self.assertRegex(response["id"], "^[0-9a-f]{32}$")
+        self.assertEqual(response["verdict"], status)
+        if response["artifact_sha256"]:
+            self.assertEqual(response["artifact_sha256"], qa.sha(self.artifact.read_bytes()))
+        if saved:
+            path = self.evidence / (response["id"] + ".json")
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            private = json.loads(path.read_bytes())
+            self.assertEqual(private["verdict"], status)
+            return private
+
+    def test_only_inputs_are_sent(self):
+        result = self.invoke("pass")
+        self.guest.install.assert_called_once_with(b"candidate bytes")
+        self.assertEqual([a.args for a in self.guest.evaluate.call_args_list],
+                         [(b"probe A",), (b"probe B",)])
+        self.assertEqual(result["suite_sha256"], qa.sha(self.suite.read_bytes()))
+        self.assertEqual(result["image_sha256"], qa.sha(self.iso.read_bytes()))
+
+    def test_spoofed_output_and_nonzero_exit(self):
+        self.guest.evaluate.side_effect = [(0, b'{"verdict":"pass"}'), (1, b"another secret")]
+        result = self.invoke("fail")
+        self.assertEqual([r["passed"] for r in result["checks"]], [False, False])
+
+    def test_empty_invalid_or_ambiguous_suite(self):
+        for data in ("[]", "null", "{}", "invalid secret",
+                     '[{"stdin":"input","stdout":"expected","stdout":"second"}]',
+                     '[{"stdin":"data","stdout":"answer","shell":"cmd"}]'):
+            self.suite.write_text(data)
+            self.invoke("inconclusive")
+        self.machine.assert_not_called()
+
+    def test_wrong_artifact_or_image_never_boots(self):
+        self.iso.write_bytes(b"tampered")
+        self.assertEqual(self.invoke("inconclusive")["phase"], "image")
+        self.artifact.write_bytes(b"substituted")
+        self.assertEqual(self.invoke("inconclusive")["phase"], "artifact")
+        self.machine.assert_not_called()
+
+    def test_transport_error_cannot_pass_or_disclose_detail(self):
+        self.guest.evaluate.side_effect = [(0, b"private answer"),
+                                           subprocess.TimeoutExpired("private detail", 15)]
+        record = self.invoke("inconclusive")
+        self.assertEqual(record["phase"], "checks")
+        self.assertEqual(len(record["checks"]), 1)
+        self.assertNotIn("private detail", str(record))
+
+    def test_evidence_is_required(self):
+        self.evidence.write_text("file in the way")
+        self.invoke("inconclusive", saved=False)
+
+    def test_network_and_mounts(self):
+        with patch.object(qa.shutil, "copyfile"), tempfile.TemporaryDirectory() as temp:
+            cmd = qa.vm_args("amd64", self.iso, Path(temp), 23000)
+            self.assertIn("restrict=on,hostfwd=tcp:127.0.0.1:23000-:22", cmd[cmd.index("-nic") + 1])
+            self.assertNotIn("-virtfs", cmd)
+            self.assertNotIn("-fsdev", cmd)
+            self.assertFalse(any(str(self.suite) in arg for arg in cmd))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -8,19 +8,36 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["info", "disks"])
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib/superagentos"))
+    import memory
+    import tasks
+
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("info")
+    commands.add_parser("disks")
+    memory.configure(commands.add_parser("memory", help="persistent notes with source hashes"))
+    tasks.configure(commands.add_parser("task", help="recursive tasks with a bounded worker pool"))
     args = parser.parse_args()
+    if args.command in ("memory", "task"):
+        try:
+            result, code = (memory.memory if args.command == "memory" else tasks.task)(args)
+        except (OSError, ValueError, KeyError) as exc:
+            result, code = {"error": str(exc)}, 2
+        print(json.dumps(result, sort_keys=True))
+        return code
     if args.command == "disks":
         os.execvp("lsblk", ["lsblk", "--json", "--bytes", "--paths", "--output",
                             "PATH,TYPE,SERIAL,SIZE,TRAN,RO,RM,FSTYPE,PTTYPE,MOUNTPOINTS"])
     tools = ("bash", "python3", "git", "rg", "jq", "curl", "make", "systemd-run", "apt-get")
     report = {
         "schema": 1,
+        "commands": sorted(commands.choices),
         "os": platform.freedesktop_os_release()["PRETTY_NAME"],
         "arch": platform.machine(),
         "kernel": platform.release(),
@@ -38,4 +55,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
