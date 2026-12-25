@@ -1,0 +1,85 @@
+# Checking a SuperagentOS build
+
+## Reproduce the test gates
+
+Run `make check` from the checkout with Bash, GNU Make, Python 3, OpenSSH
+client tools and xorriso. These tests use synthetic disk metadata and temporary
+files. They exercise rejection of unsafe targets, key validation, a round trip
+through a seed ISO, stdio negotiation and HTTP agent-card discovery.
+
+Use [the build instructions](../README.md#build-and-test) to create the media.
+A clean build calls `build/bootstrap.sh` with a new temporary directory. It
+checks the Debian keyring, resolves packages with mmdebstrap, installs a
+native kernel and builds the live initramfs. `build/media.sh` adds the overlay,
+checks the initramfs, generates the EFI application, compresses the root
+filesystem and authors the ISO. Never point these root-only scripts at a
+valuable machine or untrusted checkout.
+
+Normally APT uses trixie, trixie-updates and trixie-security. An offline
+builder can supply `SAOS_KEYRING_DEB` pointing to the same pinned keyring file
+and `SAOS_MIRROR` pointing to a mirror of signed trixie main. This latter mode
+builds from the single stable suite, without later security or point updates.
+Use it for isolated tests. All installed guests get the public HTTPS sources.
+Apply updates before connecting a guest to an untrusted network.
+
+Run `make smoke` to test an existing artifact. For the same Codex gate used in
+CI, point `CODEX_ARCHIVE` at the appropriate unmodified npm tarball. The guest
+checks its pinned SHA-256 before extracting the CLI. For example, on AMD64 use
+
+```sh
+curl --proto '=https' -fsSL --retry 3 \
+  https://registry.npmjs.org/@openai/codex/-/codex-0.180.0-linux-x64.tgz \
+  -o out/codex.tgz
+CODEX_ARCHIVE="$PWD/out/codex.tgz" make smoke
+```
+
+Choose `linux-arm64` for ARM64. The model endpoint is a loopback test
+fixture. It accepts a specific request and returns scripted streaming events.
+The real CLI must write the expected answer. There is no vendor account,
+external inference, generated code execution or API cost.
+
+## What the VM test checks
+
+1. Check both SHA-256 entries. Start QEMU with UEFI firmware, temporary writable
+   variables, a uniquely generated operator key, read-only OS and seed media,
+   and a new sparse disk with serial `SAOS-TEST`. SSH is forwarded on loopback.
+2. Wait for authenticated SSH. Check the live boot flag, sudo, disk identity
+   and inspection mode. Reject a mismatched confirmation. Install to the
+   virtual disk, then verify a second attempt is refused.
+3. Power off. Start a fresh QEMU process with just the installed disk and firmware.
+   Require a different boot ID, working SSH, ext4 root, mounted FAT ESP, the
+   expected architecture, networking, SSH, resolver and firewall.
+4. Download a tiny test package over the user-mode network from a temporary host
+   HTTP server. Verify its hash and install through APT. Launch a Python job via
+   the systemd user manager, check its output under `/work`, exercise protocol
+   probes and, when configured, Codex.
+5. Reboot. Require a new kernel boot ID with the same SSH identity, machine ID,
+   Python result and installed package. Check the network again. Only report
+   PASS after shutdown. All private test keys and qcow2 files are temporary.
+
+A successful run tests emulated hardware, DHCP and guest-to-host TCP. It does
+not certify public DNS, vendor services, hardware firmware, kernel upgrades,
+Secure Boot or physical installation. For a failed run, inspect
+`out/test-<arch>/live.log`, `installed.log`, `ssh.log` and `http.log`. The
+test never uploads an operator key, installed disk or seed.
+
+## Optional client checks
+
+For an additional offline test, set `CLIENTS_ARCHIVE` to a trusted, architecture-
+matched tar.zst containing an executable `claude` at the top level and a
+`python/` tree with SuperQode and dependencies installed for Debian's Python
+3.13 (including `python/bin/superqode`). For example, in a separate staging
+directory on a native Debian 13 machine with Python pip and zstd installed,
+place the official standalone Linux binary at `./claude` and run
+
+```sh
+python3 -m pip install --only-binary=:all: --no-compile --target ./python superqode==2.51.1
+tar --zstd -cf clients.tar.zst python claude
+```
+
+The test transfers this archive to the newly rebooted VM, checks the transfer
+hash, runs both version commands and discovers tools over Claude Code's MCP
+stdio interface. Inspect and trust the inputs before running this test.
+These proprietary or separately licensed clients stay out of the published
+image and GitHub artifacts. This optional check is independent of the Codex
+test and requires no model subscription.

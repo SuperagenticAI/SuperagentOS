@@ -125,6 +125,7 @@ PKG
 echo installed > "$state/pkg/usr/share/saos-test/result"
 dpkg-deb --root-owner-group --build "$state/pkg" "$state/www/test.deb"
 if [[ -n ${CODEX_ARCHIVE:-} ]]; then cp "$CODEX_ARCHIVE" "$state/www/codex.tgz"; fi
+if [[ -n ${CLIENTS_ARCHIVE:-} ]]; then cp "$CLIENTS_ARCHIVE" "$state/www/clients.tar.zst"; fi
 python3 -u -m http.server 0 --bind 127.0.0.1 --directory "$state/www" > "$logs/http.log" 2>&1 &
 server=$!
 for _ in {1..40}; do
@@ -168,5 +169,19 @@ test "$(cat /usr/share/saos-test/result)" = installed
 dpkg-query -W saos-test
 ip -4 route show default | grep -w default
 REBOOT
+if [[ -n ${CLIENTS_ARCHIVE:-} ]]; then
+    digest=$(sha256sum "$state/www/clients.tar.zst" | cut -d' ' -f1)
+    guest "bash -seuo pipefail -- $url $digest" <<'CLIENTS'
+mkdir /work/clients
+cd /work/clients
+curl -fsS --max-time 300 "$1/clients.tar.zst" -o clients.tar.zst
+echo "$2  clients.tar.zst" | sha256sum -c -
+tar --zstd -xf clients.tar.zst
+PYTHONPATH="$PWD/python" python3 python/bin/superqode --version
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+./claude --version
+saos-probe mcp ./claude mcp serve | jq -e '.tools | length > 0'
+CLIENTS
+fi
 poweroff
 echo "PASS $name: UEFI install, disk-only boot, network, apt, user job, reboot and persistence"
