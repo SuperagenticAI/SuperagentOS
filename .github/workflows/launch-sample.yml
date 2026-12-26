@@ -1,0 +1,43 @@
+# Branch-only runner for one measured image. The release branch contains the standalone probe.
+name: 0.6.0 launch sample
+on:
+  push:
+    branches: ['bench/0.6.0-kvm']
+    paths: ['bench/first_result.py', '.github/workflows/launch-sample.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  first-result:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Prepare the hosted KVM runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xorriso openssh-client qemu-utils ipxe-qemu qemu-system-x86 ovmf acl
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -w /dev/kvm
+          qemu-system-x86_64 --version
+      - name: Check the exact archived candidate from run 51977826544
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir media
+          cd media
+          gh api repos/SuperagenticAI/SuperagentOS/actions/artifacts/17924186749/zip > archive.zip
+          echo '43a456dea6947e217e70d2e399e6a2da260dc9df9c58bef6d234dab10ef3ceaa  archive.zip' | sha256sum -c -
+          unzip -q archive.zip
+          sha256sum -c superagentos-0.6.0-amd64.sha256
+          tar xzf saos-vm-linux.tar.gz
+      - name: Run five sequential fresh instances and a separate client check
+        run: python3 bench/first_result.py --launcher media/saos-vm --repeat 5 --superqode | tee first-result.json
+        shell: bash
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: first-result
+          path: first-result.json
+          if-no-files-found: error
