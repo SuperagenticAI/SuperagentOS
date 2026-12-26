@@ -60,7 +60,7 @@ class Policy:
         self.session = uuid.uuid4().hex
         for name, route in config.items():
             required = {"url", "credential", "requests"}
-            optional = {"method", "auth", "fields", "pin", "per_minute", "token_budget",
+            optional = {"stream", "anthropic_version", "method", "auth", "fields", "pin", "per_minute", "token_budget",
                         "budget_units", "units_per_request"}
             if (not ROUTE.fullmatch(name) or not isinstance(route, dict) or
                     not required <= route.keys() <= required | optional):
@@ -76,9 +76,15 @@ class Policy:
                 raise ValueError("invalid token or request allowance")
             method = route.get("method", "POST")
             auth = route.get("auth", "bearer")
+            streaming = route.get("stream", False)
+            version = route.get("anthropic_version")
+            if (type(streaming) is not bool or streaming and method != "POST"
+                    or version is not None and (auth != "x-api-key" or not isinstance(version, str)
+                    or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", version))):
+                raise ValueError("invalid streaming or version policy")
             fields, pin = route.get("fields"), route.get("pin", {})
             if (method not in ("GET", "POST", "PUT") or auth not in ("bearer", "x-api-key")
-                    or not isinstance(pin, dict) or method == "GET" and (fields or pin)
+                    or not isinstance(pin, dict) or "stream" in pin or method == "GET" and (fields or pin)
                     or fields is not None and (not isinstance(fields, list) or
                        not all(isinstance(k, str) and k for k in fields) or
                        len(set(fields)) != len(fields) or set(fields).intersection(pin))):
@@ -102,7 +108,7 @@ class Policy:
                 raise ValueError("provide both cost limits")
             self.secrets.append(token.encode())
             self.routes[name] = dict(url=url, token=token, count=count, method=method,
-                auth=auth, fields=fields, pin=pin, rate=limit("per_minute", 60),
+                stream=streaming, version=version, auth=auth, fields=fields, pin=pin, rate=limit("per_minute", 60),
                 reserved=reserved, token_budget=limit("token_budget", 10**12),
                 cost=limit("units_per_request", 1), budget=limit("budget_units", 10**12))
 
@@ -136,7 +142,31 @@ class Policy:
         self.log.flush()
         os.fsync(self.log.fileno())
 
-    def call(self, name, payload):
+    def relay(self, upstream, emit):
+        if (upstream.status != 200 or upstream.headers.get_content_type() != "text/event-stream"
+                or upstream.getheader("Content-Encoding", "identity") != "identity"
+                or (upstream.chunked and upstream.getheader("Content-Length") is not None)):
+            raise ValueError("invalid event stream")
+        event = bytearray()
+        total = 0
+        while True:
+            line = upstream.readline(65537 - len(event))
+            if not line:
+                if event or not total or upstream.length not in (None, 0):
+                    raise ValueError("incomplete event stream")
+                return
+            total += len(line)
+            event.extend(line)
+            if total > MAX_OUTPUT or len(event) > 65536:
+                raise ValueError("event stream too large")
+            if line in (b"\n", b"\r\n"):
+                event.decode("utf-8")
+                if any(token in event for token in self.secrets):
+                    raise ValueError("blocked event")
+                emit(bytes(event))
+                event.clear()
+
+    def call(self, name, payload, emit=None):
         if name not in self.routes:
             self.audit(None, "denied")
             return 403, b"{}"
@@ -148,9 +178,13 @@ class Policy:
             if (route["fields"] is not None and not body.keys() <= set(route["fields"])
                     or body.keys() & route["pin"].keys() or route["method"] == "GET" and body):
                 raise ValueError()
+            if "stream" in body or emit is not None and not route["stream"]:
+                raise ValueError()
             body.update(route["pin"])
+            if emit is not None:
+                body["stream"] = True
             payload = encoded(body)
-            if len(payload) > MAX_INPUT or body.get("stream", False) is not False:
+            if len(payload) > MAX_INPUT:
                 raise ValueError()
         except (ValueError, RecursionError):
             self.audit(name, "invalid")
@@ -173,13 +207,21 @@ class Policy:
                 headers["Authorization"] = "Bearer " + route["token"]
             else:
                 headers["x-api-key"] = route["token"]
+            if route["version"]:
+                headers["anthropic-version"] = route["version"]
+            if emit is not None:
+                headers["Accept"] = "text/event-stream"
             conn.request(route["method"], target.path,
                          body=None if route["method"] == "GET" else payload, headers=headers)
             upstream = conn.getresponse()
-            response = upstream.read(MAX_OUTPUT + 1)
-            if (upstream.status // 100 != 2 or len(response) > MAX_OUTPUT
-                    or any(token in response for token in self.secrets)):
-                raise ValueError()
+            if emit is not None:
+                self.relay(upstream, emit)
+                response = b""
+            else:
+                response = upstream.read(MAX_OUTPUT + 1)
+                if (upstream.status // 100 != 2 or len(response) > MAX_OUTPUT
+                        or any(token in response for token in self.secrets)):
+                    raise ValueError()
         except (OSError, ValueError, http.client.HTTPException):
             self.audit(name, "blocked-response")
             return 502, b"{}"
@@ -202,6 +244,17 @@ class Handler(BaseHTTPRequestHandler):
         self.server.policy.audit(None, f"http-{code}")
         super().send_error(code)
 
+    def emit(self, event):
+        if not self.started:
+            self.started = True
+            self.protocol_version = "HTTP/1.1"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.send_header("Connection", "close")
+            self.end_headers()
+        self.wfile.write(f"{len(event):x}\r\n".encode() + event + b"\r\n")
+
     def do_POST(self):
         size = self.headers.get("Content-Length", "")
         if (not re.fullmatch(r"[0-9]{1,7}", size) or int(size) > MAX_INPUT or
@@ -213,7 +266,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         route = self.path[4:] if self.path.startswith("/v1/") else None
-        status, data = self.server.policy.call(route, payload)
+        stream = self.headers.get("Accept") == "text/event-stream"
+        self.started = False
+        status, data = self.server.policy.call(route, payload, self.emit if stream else None)
+        if self.started:
+            # Closing without the final chunk signals a mid-stream failure.
+            if status == 200:
+                self.wfile.write(b"0\r\n\r\n")
+            return
         self.send_response(status)
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Content-Length", str(len(data)))

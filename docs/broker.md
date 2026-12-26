@@ -64,7 +64,7 @@ a new allowance. Processes sharing this path and route share the same limits.
 
 The broker verifies TLS, refuses redirects and withholds oversized,
 unsuccessful and literal token-echo responses. Responses are buffered up to
-4 MiB. Streaming and subscription credential extraction are unsupported.
+4 MiB. Subscription credential extraction is unsupported.
 A malicious upstream could encode and return a secret.
 
 The CI test uses a private test CA and synthetic TLS provider, verifies that
@@ -80,3 +80,24 @@ host. Add `--vsock-port PORT` to the broker and use it in place of
 `--socket PATH` on the guest. The broker checks the peer CID. Stop it
 before recycling that CID. This hardware-dependent mode is outside the
 hosted runner coverage. The Unix socket path is the tested default.
+
+
+## Stream server-sent events
+
+Enable `"stream":true` on an approved POST route. Keep `stream` out of
+`fields` and `pin`. The guest chooses streaming with a flag. The broker sets
+the upstream JSON flag and Accept header and reserves the full allowance
+before connecting. For providers requiring a version header, use
+`"auth":"x-api-key","anthropic_version":"2023-06-01"`. A provider still needs
+a compatible JSON request and response format.
+
+```sh
+printf '%s' '{"input":"sum 2 and 3"}' | saos request inference --stream --socket "$SOCKET"
+```
+
+The CLI flushes UTF-8 SSE frames as they arrive. Each event must finish
+with a blank line (LF or CRLF), with up to 64 KiB per event and 4 MiB total.
+The single broker serves one request at a time with a 40-second deadline.
+A rejected or interrupted stream exits nonzero and may already have emitted
+partial output. Discard it on error. Check for the provider's final event
+before accepting a result. The broker only checks transport framing.

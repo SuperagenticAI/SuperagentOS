@@ -19,13 +19,29 @@ def handle(args):
                        socket.SOCK_STREAM) as sock:
         sock.settimeout(45)
         sock.connect(args.socket or (socket.VMADDR_CID_HOST, args.vsock_port))
-        header = (f"POST /v1/{args.route} HTTP/1.0\r\nHost: localhost\r\n"
-                  f"Content-Length: {len(data)}\r\n\r\n").encode()
+        accept = "Accept: text/event-stream\r\n" if args.stream else ""
+        header = (f"POST /v1/{args.route} HTTP/1.1\r\nHost: localhost\r\n"
+                  f"{accept}Connection: close\r\nContent-Length: {len(data)}\r\n\r\n").encode()
         sock.sendall(header + data)
         with http.client.HTTPResponse(sock) as response:
             response.begin()
             if response.status != 200:
                 raise ValueError(f"host route returned {response.status}")
+            if args.stream:
+                if not response.chunked or response.headers.get_content_type() != "text/event-stream":
+                    raise ValueError("expected a chunked event stream")
+                size = 0
+                try:
+                    while chunk := response.read1(65536):
+                        size += len(chunk)
+                        if size > 4194304:
+                            raise ValueError("oversized event stream")
+                        sys.stdout.buffer.write(chunk)
+                        sys.stdout.buffer.flush()
+                except (http.client.HTTPException, OSError, ValueError):
+                    print("incomplete event stream", file=sys.stderr)
+                    return None, 2
+                return None, 0
             body = response.read(4194305)
             if len(body) > 4194304:
                 raise ValueError("oversized broker response")
@@ -36,6 +52,7 @@ def handle(args):
 def configure(commands):
     cmd = commands.add_parser("request", help="submit JSON on stdin to a fixed host route")
     cmd.add_argument("route")
+    cmd.add_argument("--stream", action="store_true")
     target = cmd.add_mutually_exclusive_group(required=True)
     target.add_argument("--socket")
     target.add_argument("--vsock-port", type=int)

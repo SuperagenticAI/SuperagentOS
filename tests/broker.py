@@ -25,7 +25,17 @@ class Endpoint(BaseHTTPRequestHandler):
     def do_POST(self):
         auth = self.headers.get("Authorization")
         self.server.calls.append((self.path, auth))
-        self.rfile.read(int(self.headers["Content-Length"]))
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.path in ("/events", "/leak"):
+            self.server.stream = (json.loads(body), self.headers.get("anthropic-version"),
+                                  self.headers.get("x-api-key"))
+            self.send_response(200)
+            self.send_header("Content-Type","text/event-stream; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b"data: first\n\n")
+            final = self.headers["x-api-key"].encode() if self.path == "/leak" else b"[DONE]"
+            self.wfile.write(b"data: " + final + b"\n\n")
+            return
         self.send_response(307 if self.path == "/redirect" else 200)
         self.send_header("Location", "/unauthorized")
         self.end_headers()
@@ -71,6 +81,36 @@ class Broker(unittest.TestCase):
         self.assertNotIn("test-canary", self.audit.read_text())
         self.assertNotIn(self.token, self.audit.read_text())
         self.assertEqual(self.server.calls, [("/"+r, "Bearer "+self.token) for r in self.routes])
+
+    def test_stream(self):
+        routes = {name: dict(self.routes["model"], stream=True, auth="x-api-key",
+                             fields=["messages"], anthropic_version="2023-06-01",
+                             url=f"https://127.0.0.1:{self.server.server_port}/{name}")
+                  for name in ("events", "leak")}
+        routes["model"] = self.routes["model"]
+        path = self.root/"stream.sock"
+        with self.audit.open("a") as log, broker.Server(str(path),broker.Handler) as server:
+            server.cid = None
+            server.timeout = 8
+            server.policy = broker.Policy(routes,log,self.ca)
+            for route, code in (("events",0), ("leak",2), ("model",2)):
+                with subprocess.Popen(["rootfs/usr/local/bin/saos","request",route,"--stream",
+                                       "--socket",path],stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE) as proc:
+                    proc.stdin.write(b'{"messages":[]}')
+                    proc.stdin.close()
+                    proc.stdin = None
+                    server.handle_request()
+                    out, err = proc.communicate(timeout=5)
+                    self.assertEqual(proc.returncode,code,(out,err))
+                    self.assertNotIn(self.token.encode(),out+err)
+                    if route=="events":
+                        self.assertEqual(out,b"data: first\n\ndata: [DONE]\n\n")
+                    elif route=="leak":
+                        self.assertEqual(out,b"data: first\n\n")
+            self.assertEqual(self.server.stream,({"stream":True,"messages":[]},"2023-06-01",self.token))
+            self.assertEqual(len(self.server.calls),2)
+        self.assertNotIn(self.token,self.audit.read_text())
 
     def test_limits(self):
         route = self.routes["model"]
