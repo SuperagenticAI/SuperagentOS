@@ -10,6 +10,7 @@ import shlex
 import subprocess
 import sys
 import tarfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -23,6 +24,7 @@ import access
 import installers
 import onboarding
 import monty_runner
+import setup_progress
 import state
 
 operator = unittest.skipIf(os.geteuid() == 0, "setup explicitly requires an unprivileged operator")
@@ -91,7 +93,11 @@ class Onboarding(Case):
         self.assertEqual(self.invoke("workspace", "status", "new"), one)
         self.assertTrue(self.invoke("ready", "--space", "new")["ready"])
         self.assertEqual(self.invoke("space", "list"), self.invoke("workspace", "list"))
-        self.assertIn("saos space status second", self.terminal("none\n\n\nsecond\n\napply\n"))
+        output = self.terminal("none\n\n\nsecond\n\napply\n")
+        for message in ("Applying setup", "Creating Agent Space", "Agent Space ready",
+                        "Setup complete in", "saos space status second"):
+            self.assertIn(message, output)
+        self.assertNotIn("Applying setup", self.call(*args))
         (self.work / "new").rename(self.work / "removed")
         self.invoke(*args)
         self.assertNotEqual(self.invoke("space", "status", "new")["id"], one["id"])
@@ -245,6 +251,57 @@ echo '{"result":"ok","artifacts":["output"]}'""")
             if file.suffix in (".py", ".json"):
                 self.assertIn(str(file.relative_to(Path.cwd())), manifest)
 
+    def test_progress_during_blocked_transfer(self):
+        # No calls from the installer while a large file is being downloaded.
+        # The display must keep updating before the subprocess exits.
+        seen = threading.Event()
+
+        class Stream(io.StringIO):
+            def flush(self):
+                if "50%" in self.getvalue():
+                    seen.set()
+
+        output = Stream()
+        partial = self.path / "private-filename"
+        partial.write_bytes(b"a" * 1024)
+        with patch.dict(os.environ, TERM="xterm", COLUMNS="80"), patch("sys.stdout", output):
+            with setup_progress.Progress() as progress:
+                progress.stage("Downloading", 2048, 1)
+                progress.downloading(partial)
+                self.assertTrue(seen.wait(4), output.getvalue())
+                self.assertIn("1/1", output.getvalue())
+                partial.write_bytes(b"a" * 2048)
+                progress.stage("Stopped")
+        self.assertFalse(progress.worker.is_alive())
+        self.assertIn("99%", output.getvalue())
+        self.assertNotIn("100%", output.getvalue())
+        self.assertNotIn(partial.name, output.getvalue())
+        self.assertTrue(output.getvalue().endswith("\n"))
+
+    def test_verification_progress_and_eta(self):
+        for name in ("one", "two", "installed.json"):
+            (self.path / name).write_text(name)
+        (self.path / "alias").symlink_to("one")
+        expected = installers.tree_digest(self.path)
+        output = io.StringIO()
+        with patch.dict(os.environ, TERM="dumb"), patch("sys.stdout", output), \
+                patch("setup_progress.time.monotonic", return_value=0) as clock:
+            progress = setup_progress.Progress()
+            progress.stage("Verifying", 2000)
+            progress.advance(500)
+            clock.return_value = 3
+            progress._render()
+            self.assertIn("25%  500/2,000 files  ~0:09 left", output.getvalue())
+            clock.return_value = 15
+            progress._render()
+            self.assertIn("unchanged 0:12", output.getvalue().splitlines()[-1])
+            with progress:
+                with patch("os.fsync") as fsync:
+                    self.assertEqual(installers.tree_digest(self.path, progress=progress), expected)
+                    fsync.assert_not_called()
+        self.assertIn("100%  2/2 files", output.getvalue())
+        self.assertNotIn("\r", output.getvalue())
+
     def test_install_integrity_and_retry(self):
         bundle = self.path / "test.tgz"
         header = b"\x7fELF\x02\x01" + bytes(12) + (62 if installers.ARCH=="amd64" else 183).to_bytes(2, "little")
@@ -266,7 +323,17 @@ echo '{"result":"ok","artifacts":["output"]}'""")
             with patch("os.fsync", side_effect=OSError("sync failed")), self.assertRaises(OSError):
                 installers.install("claude", book, self.path)
             self.assertFalse(link.is_symlink())
-            self.assertTrue(installers.install("claude", book, self.path)["verified"])
+            with patch("installers.sync_payload", side_effect=OSError("writeback failed")), \
+                    self.assertRaisesRegex(OSError, "writeback failed"):
+                installers.install("claude", book, self.path)
+            self.assertFalse(link.is_symlink())
+            self.assertFalse(list(installers.repository().glob("claude-*")))
+            with patch("installers.sync_payload", wraps=installers.sync_payload) as sync, \
+                    patch("sys.stdout", new_callable=io.StringIO) as output, setup_progress.Progress() as progress:
+                self.assertTrue(installers.install("claude", book, self.path, progress=progress)["verified"])
+                sync.assert_called_once()
+            for stage in ("Copying", "Unpacking executable", "Verifying", "Saving to disk"):
+                self.assertIn(stage, output.getvalue())
             target = link.resolve()
             installers.install("claude", book, self.path)
             self.assertEqual(link.resolve(), target)

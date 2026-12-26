@@ -41,6 +41,31 @@ snapshot of 26 December 2026. Entries can be adapters or depend on other
 software. No registry commands, package URLs or scripts are imported.
 Discovering a name does not add it to the install list.
 
+### Follow an installation
+
+After `apply`, setup shows the current tool and an elapsed clock for each
+stage. Downloads show transferred MiB and the current file. Python installs
+show how many wheels have written their records. Verification counts files
+as it hashes them. Sample updates from a SuperQode installation follow.
+
+```text
+  [1/3] SuperQode
+    Downloading  0:04   33%  17.7/53.3 MiB  40/86  ~0:08 left
+    Installing wheels  0:10  44/86
+    Verifying  0:01   62%  11,212/18,033 files
+    Saving to disk  0:00
+    Installed SuperQode 2.51.1
+```
+
+Time remaining applies to the current download or verification stage.
+If its counter stops moving for ten seconds, `unchanged` replaces the
+estimate. Keep the terminal open through the disk write. The installer
+creates the selected Agent Space after the packages finish.
+
+If a step fails, correct the problem and repeat setup. It checks completed
+packages before reusing them. The final message reports elapsed time.
+Sign in separately with the client's own command.
+
 ## Automate the same plan
 
 ```sh
@@ -53,7 +78,8 @@ saos agent install agy grok --apply
 saos runtime install uv --apply
 ```
 
-Use `saos provision` for SSH commands and jobs. It never waits for a prompt.
+Use `saos provision` for SSH commands and jobs. It returns JSON without
+interactive progress or prompts.
 Choose only tools you trust and whose vendor terms you accept. A request can
 succeed partially. If the second package fails, the first remains installed.
 Correct the cause and repeat the same command. Each tool is staged privately

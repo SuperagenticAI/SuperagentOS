@@ -9,13 +9,17 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from urllib.parse import urlsplit
 
 import access
 import installers
+from setup_progress import Progress, duration
 import workspaces
 
 REGISTRY = "https://agentclientprotocol.com/registry"
 LIVE = Path("/run/live/medium/live/SuperagentOS")
+LABELS = {**installers.AGENTS, "monty": "Monty", "uv": "uv", "gh": "GitHub CLI"}
 
 
 def discover(query):
@@ -56,12 +60,12 @@ def project(space, repo):
     return dict(name=space, path=str(directory), action=action, repository=repo)
 
 
-def prepare(args):
+def prepare(args, *, progress=None):
     tools = list(dict.fromkeys(args.agent + args.runtime))
     if args.github or args.repo:
         tools.append("gh")
     book = installers.catalog()
-    items = [installers.plan(tool, book) for tool in tools if tool != "gh"]
+    items = [installers.plan(tool, book, progress=progress) for tool in tools if tool != "gh"]
     if args.command == "provision" and args.env_file is not None and not args.bind:
         raise ValueError("--env-file requires --bind CLIENT=VARIABLE")
     updates = access.updates(tools, args.bind, args.env_file or access.DEFAULT_FILE)
@@ -77,16 +81,27 @@ def prepare(args):
     return plan, updates, book
 
 
-def apply(plan, updates, book, offline):
+def apply(plan, updates, book, offline, *, progress=None):
     if LIVE.is_file():
         raise ValueError("setup is available after installation, changes on live media are temporary")
     if os.geteuid() == 0:
         raise ValueError("run setup as agent, without sudo")
     results = []
-    for item in plan["packages"]:
-        results.append(installers.install(item["tool"], book, offline))
+    for index, item in enumerate(plan["packages"], 1):
+        tool = item["tool"]
+        if progress:
+            progress.line(f"[{index}/{len(plan['packages'])}] {LABELS[tool]}")
+        installed = installers.install(tool, book, offline, progress=progress)
+        results.append(installed)
+        if progress:
+            status = "Installed" if item["action"] == "install" else "Reusing"
+            detail = installed["pinned_version"] if installed["verified"] else "(external, unverified)"
+            progress.line(f"  {status} {LABELS[tool]} {detail}")
     space = plan["space"]
     if space:
+        if progress:
+            progress.stage({"clone": "Cloning repository", "create": "Creating Agent Space",
+                            "use": "Opening Agent Space"}[space["action"]])
         with workspaces.lock():
             target = workspaces.slot(space["name"])
             if project(space["name"], space["repository"]) != space:
@@ -104,6 +119,10 @@ def apply(plan, updates, book, offline):
             elif space["action"] == "create":
                 workspaces.create(space["name"])
         workspaces.identity(space["name"])
+        if progress:
+            progress.line(f"Agent Space ready at {target}")
+    if updates and progress:
+        progress.stage("Saving credential settings")
     access.persist(updates)
     return dict(plan, packages=results, applied=True)
 
@@ -190,32 +209,47 @@ def wizard(args):
             for tool in clients:
                 if tool not in selected and tool in refs and yes(f"Reset {tool} to vendor login?"):
                     args.bind.append(tool + "=login")
-            plan, updates, book = prepare(args)
+            with Progress() as progress:
+                plan, updates, book = prepare(args, progress=progress)
         except (OSError, ValueError) as exc:
             print(f"  Check your selection: {exc}")
             continue
         print("\n  Review • Package plan")
         for item in plan["packages"]:
             version = "external, unverified" if item["action"] == "use-existing" else item["pinned_version"]
-            print(" ", item["tool"], item["action"], item["arch"], version)
+            action = "Install" if item["action"] == "install" else "Reuse"
+            print(f"  {action} {LABELS[item['tool']]} {version} ({item['arch']})")
             if item["action"] == "install":
-                print("   ", item["source"], f"({item['files']} files)")
-        print("  Package size", round(plan["downloads"]/1024**2, 1), "MiB")
-        print("  Access", json.dumps(plan["access"]))
+                source = "Offline" if plan["offline"] else urlsplit(item["source"]).hostname
+                unit = "file" if item["files"] == 1 else "files"
+                print(f"    {source}  {item['files']} {unit}  {item['download_bytes']/2**20:.1f} MiB")
+        print(f"  Package size  {plan['downloads']/2**20:.1f} MiB")
+        for tool, mode in plan["access"].items():
+            print(f"  {LABELS[tool]} access  {mode}")
         if plan["space"]:
             space = plan["space"]
-            print("  Agent Space", space["action"], space["path"], space["repository"] or "")
+            print(f"  Agent Space  {space['action']} {space['path']}", space["repository"] or "")
         answer = input("Type apply to proceed, back to edit, or Enter to cancel > ").strip()
         if answer == "back":
             continue
         if answer != "apply":
             return {"skipped": True}
         try:
-            result = apply(plan, updates, book, args.offline_dir)
+            with Progress() as progress:
+                progress.line("Applying setup")
+                result = apply(plan, updates, book, args.offline_dir, progress=progress)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            print(f"  Setup incomplete: {exc}")
-            print("  Check your choices and retry or type skip to leave.")
+            if isinstance(exc, subprocess.CalledProcessError):
+                print(f"  Setup incomplete. Command exited with status {exc.returncode}.")
+            elif isinstance(exc, subprocess.TimeoutExpired):
+                print(f"  Setup incomplete. Command timed out after {exc.timeout} seconds.")
+            else:
+                print(f"  Setup incomplete: {exc}")
+            print("  Completed packages are reused. Press Enter to keep your selection or type skip to leave.")
             continue
+        print(f"\n  Setup complete in {duration(time.monotonic() - progress.started)}")
+        if clients:
+            print("  Authentication has not been checked.")
         print("\n  saos space list    •    saos doctor    •    saos ready --json")
         if args.space:
             print(f"  saos space status {args.space}    •    cd {plan['space']['path']}")

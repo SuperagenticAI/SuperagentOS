@@ -29,6 +29,7 @@ rootfs/usr/local/lib/superagentos/onboarding.py
 rootfs/usr/local/lib/superagentos/packages.json
 rootfs/usr/local/lib/superagentos/request.py
 rootfs/usr/local/lib/superagentos/seed.sh
+rootfs/usr/local/lib/superagentos/setup_progress.py
 rootfs/usr/local/lib/superagentos/state.py
 rootfs/usr/local/lib/superagentos/tasks.py
 rootfs/usr/local/lib/superagentos/welcome.bash

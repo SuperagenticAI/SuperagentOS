@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Install reviewed Linux payloads as the operator. No registry scripts or shell."""
+import ctypes
 import fcntl
 import hashlib
 import json
@@ -50,13 +51,20 @@ def executable(tool):
         return shutil.which(tool, path="/usr/local/bin:/usr/bin:/bin")
 
 
-def tree_digest(target, *, sync=False):
+def tree_digest(target, *, progress=None):
     """Cover every payload path, mode, link target and file, including vendor helpers."""
     digest = hashlib.sha256()
+    receipt = target / "installed.json"
+
+    def file_count(directory):
+        with os.scandir(directory) as entries:
+            return sum(file_count(e.path) if e.is_dir(follow_symlinks=False)
+                       else int(e.is_file(follow_symlinks=False) and e.path != str(receipt))
+                       for e in entries)
 
     def walk(directory):
         for path in sorted(directory.iterdir()):
-            if path == target / "installed.json":
+            if path == receipt:
                 continue
             mode = path.lstat().st_mode
             if stat.S_ISLNK(mode):
@@ -68,20 +76,21 @@ def tree_digest(target, *, sync=False):
                 fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
                 with os.fdopen(fd, "rb") as f:
                     value = hashlib.file_digest(f, "sha256").hexdigest()
-                    if sync:
-                        os.fsync(f.fileno())
+                if progress:
+                    progress.advance()
             else:
                 raise ValueError("unexpected special file in installed package")
             entry = [str(path.relative_to(target)), mode, value]
             digest.update(json.dumps(entry).encode() + b"\n")
-        if sync:
-            state.flush_directory(directory)
 
+    if progress:
+        progress.stage("Counting files")
+        progress.stage("Verifying", file_count(target))
     walk(target)
     return digest.hexdigest()
 
 
-def plan(tool, book):
+def plan(tool, book, *, progress=None):
     spec = book[tool]
     files = spec.get(ARCH)
     if not files:
@@ -97,9 +106,11 @@ def plan(tool, book):
             if (target.parent != repository().resolve() or path != target / "bin" / tool
                     or receipt.is_symlink() or not receipt.is_file()):
                 raise ValueError(f"invalid managed installation of {tool}")
+            if progress:
+                progress.line(f"Checking installed {tool}")
             proof = json.loads(receipt.read_bytes())
             if (not isinstance(proof, dict) or proof.get("lock") != fingerprint(spec)
-                    or proof.get("tree_sha256") != tree_digest(target)):
+                    or proof.get("tree_sha256") != tree_digest(target, progress=progress)):
                 raise ValueError(f"{tool} installation differs from the lock, review it before replacing")
             action = "installed"
         elif tool == "monty":
@@ -116,12 +127,14 @@ def fingerprint(spec):
     return hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
 
 
-def fetch(record, directory, offline):
+def fetch(record, directory, offline, *, progress=None):
     url = record["url"]
     name = urlsplit(url).path.split("/")[-1]
     dest = directory / name
     if not name or name in (".", "..") or not url.startswith("https://"):
         raise ValueError("invalid package lock")
+    if progress:
+        progress.downloading(dest)
     if offline:
         source = offline / name
         if not stat.S_ISREG(source.lstat().st_mode) or source.stat().st_size != record["size"]:
@@ -136,6 +149,8 @@ def fetch(record, directory, offline):
     with dest.open("rb") as f:
         if dest.stat().st_size != record["size"] or hashlib.file_digest(f, algorithm).hexdigest() != record[algorithm]:
             raise ValueError(f"integrity mismatch for {name}")
+    if progress:
+        progress.advance(record["size"])
     return dest
 
 
@@ -181,7 +196,7 @@ def native(tool, archive, target):
         raise ValueError("wrong Linux executable architecture")
 
 
-def wheels(files, target):
+def wheels(files, target, *, progress=None):
     if sys.version_info[:2] != (3, 13):
         raise ValueError("the wheel lock requires Debian Python 3.13")
     available = list(DEBIAN_WHEELS.glob("pip-*.whl"))
@@ -190,31 +205,54 @@ def wheels(files, target):
     pip = available[0]
     # A venv's entry points embed its path, so build directly in the private
     # versioned directory and publish just one link when all checks succeed.
+    if progress:
+        progress.stage("Creating Python environment")
     subprocess.run([sys.executable, "-I", "-m", "venv", "--without-pip", target],
                    stdin=subprocess.DEVNULL, env=SYSTEM, check=True, timeout=60)
     pip_cmd = [target / "bin/python", "-I", pip / "pip", "--isolated", "--disable-pip-version-check",
                "--no-input", "--no-cache-dir"]
-    for args in (["install", "--no-index", "--no-deps", "--only-binary=:all:", *files], ["check"]):
+
+    def run_pip(*args):
         subprocess.run([*pip_cmd, *args], env=SYSTEM, cwd=target, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, check=True, timeout=240)
 
+    if progress:
+        progress.stage("Installing wheels", len(files), wheels=target / "lib/python3.13/site-packages")
+    run_pip("install", "--no-index", "--no-deps", "--only-binary=:all:", *files)
+    if progress:
+        progress.stage("Checking dependencies")
+    run_pip("check")
 
-def install(tool, book, offline=None):
+
+def sync_payload(fd):
+    """One checked Linux filesystem barrier before publishing a newly built tree."""
+    syncfs = ctypes.CDLL(None, use_errno=True).syncfs
+    syncfs.argtypes = (ctypes.c_int,)
+    syncfs.restype = ctypes.c_int
+    if syncfs(fd) != 0:
+        raise OSError(ctypes.get_errno(), "could not sync installed files")
+
+
+def install(tool, book, offline=None, *, progress=None):
     root = repository()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (root / ".lock").open("a") as f:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        item = plan(tool, book)
+        item = plan(tool, book, progress=progress)
         if item["action"] != "install":
             return item
         target = Path(tempfile.mkdtemp(prefix=tool + "-", dir=root))
         link = entry(tool)
         try:
             with tempfile.TemporaryDirectory(dir=root) as scratch:
-                files = [fetch(r, Path(scratch), offline) for r in book[tool][ARCH]]
+                if progress:
+                    progress.stage("Copying" if offline else "Downloading", item["download_bytes"], item["files"])
+                files = [fetch(r, Path(scratch), offline, progress=progress) for r in book[tool][ARCH]]
                 if tool in (*RUNTIMES, "superqode"):
-                    wheels(files, target)
+                    wheels(files, target, progress=progress)
                 else:
+                    if progress:
+                        progress.stage("Unpacking executable")
                     try:
                         native(tool, files[0], target)
                     except (tarfile.TarError, ImportError, EOFError) as exc:
@@ -222,7 +260,14 @@ def install(tool, book, offline=None):
             binary = target / "bin" / tool
             if not binary.is_file() or not os.access(binary, os.X_OK):
                 raise ValueError("missing installed executable")
-            proof = dict(lock=item["lock"], tree_sha256=tree_digest(target, sync=True))
+            proof = dict(lock=item["lock"], tree_sha256=tree_digest(target, progress=progress))
+            if progress:
+                progress.stage("Saving to disk")
+            # The lock lives alongside the temporary tree, on the same filesystem.
+            # Its descriptor predates the writes, so syncfs also reports writeback errors.
+            if os.fstat(f.fileno()).st_dev != target.stat().st_dev:
+                raise ValueError("installation lock and payload must share a filesystem")
+            sync_payload(f.fileno())
             state.save(target / "installed.json", proof)
             # Persist the target and newly created parent directories before publishing.
             link.parent.mkdir(parents=True, exist_ok=True)
