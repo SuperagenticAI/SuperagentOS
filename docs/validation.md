@@ -31,7 +31,10 @@ programs, root directory ownership and mode, and the absence of enrolled keys or
 initialized machine ID. It then checks the standalone QCOW2 and partition
 geometry, runs read-only ext4 checks and scans the directory tree using
 debugfs. A machine ID, enrollment key, SSH host key or random seed fails
-the template check. The QCOW2 must contain a root-owned 0600 first-boot marker.
+the template check. Both media checks compare the configured overlay files,
+including SSH, firewall and sudo policy, with the checkout. The disk check
+also extracts the fallback EFI loader from the FAT partition and verifies
+its PE architecture. The QCOW2 must contain a root-owned 0600 first-boot marker.
 
 Run `make vm-smoke` to start two independent instances, one expanded to
 20 GiB and the other at the base size. The test verifies distinct machine,

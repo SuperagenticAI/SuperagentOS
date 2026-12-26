@@ -2,11 +2,15 @@
 """Durability, worker budgets and task-scoped branch checks."""
 
 from pathlib import Path
+import os
+import json
+import subprocess
 import sys
 import unittest
+import time
 from unittest.mock import patch
 
-from primitives import Case
+from primitives import Case, CLI
 
 
 class Recursive(Case):
@@ -92,6 +96,42 @@ else: print(json.dumps({"children":["bad"]}))
                     patch("tasks." + barrier, side_effect=OSError("failed sync")):
                 with self.assertRaisesRegex(OSError, "failed sync"):
                     tasks.collect(["test"], self.path, "run", "0")
+
+    def test_worker_umask_and_linked_cwd(self):
+        real, link = self.path / "real", self.path / "work"
+        real.mkdir()
+        link.symlink_to(real)
+        worker = self.script("writer", """
+Path("artifact").write_text("saved")
+print(json.dumps({"result":"ok","artifacts":["artifact"]}))
+""")
+        response = subprocess.run([CLI, "task", "run", "build", "--worker", worker],
+                                  cwd=link, env=self.env, umask=0o022, capture_output=True, check=True)
+        self.assertEqual((real/"artifact").stat().st_mode & 0o777, 0o644)
+        saved = Path(json.loads(response.stdout)["artifacts"][0]["path"])
+        self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(saved.read_text(),"saved")
+
+    def test_signal_interrupt_records_resumable_task(self):
+        worker = self.script("terminate", """
+import time
+if not Path("active").exists():
+    Path("active").write_text(r["run"])
+    time.sleep(60)
+print(json.dumps({"result":"resumed"}))
+""")
+        with subprocess.Popen([CLI, "task", "run", "test", "--worker", worker], cwd=self.path,
+                              env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            for _ in range(100):
+                if (self.path / "active").exists():
+                    break
+                time.sleep(.05)
+            proc.terminate()
+            stdout, stderr = proc.communicate(timeout=10)
+        self.assertEqual(proc.returncode, 1, stderr)
+        self.assertEqual(json.loads(stdout)["status"], "failed")
+        run = (self.path / "active").read_text()
+        self.assertEqual(self.invoke("task","resume",run)["result"], "resumed")
 
     def test_reject_external_artifact(self):
         worker = self.script("w", """print(json.dumps({"result":"x","artifacts":["../w"]}))""")

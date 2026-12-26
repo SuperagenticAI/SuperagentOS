@@ -4,13 +4,11 @@
 import contextlib
 import hashlib
 import http.client
+from html.parser import HTMLParser
 import json
-import os
-from pathlib import Path
 import re
 import socket
 import subprocess
-import tempfile
 import time
 
 import vm
@@ -49,7 +47,7 @@ def validate(suite):
         if "dom" in case and (not isinstance(case["dom"], dict) or
                               set(case["dom"]) != {"selector", "text"} or
                               not all(isinstance(s, str) for s in case["dom"].values()) or
-                              not case["dom"]["selector"]):
+                              not valid_selector(case["dom"]["selector"])):
             raise ValueError("invalid browser case")
     if not any("path" in case for case in checks):
         raise ValueError("need an observable assertion")
@@ -88,6 +86,8 @@ def forward(guest):
             if proc.stdout.readline(16) != b"READY\n":
                 raise RuntimeError("forwarding unavailable")
         yield address
+        if proc.poll() is not None:
+            raise RuntimeError("lost SSH forwarding")
     finally:
         proc.terminate()
         try:
@@ -100,26 +100,73 @@ def forward(guest):
         address.unlink(missing_ok=True)
 
 
+SELECTOR = re.compile(r"(?:[A-Za-z][A-Za-z0-9-]*|[.#][A-Za-z0-9_-]+)")
+
+
+def valid_selector(selector):
+    tokens = selector.split()
+    return 1 <= len(tokens) <= 8 and all(SELECTOR.fullmatch(t) for t in tokens)
+
+
+class StaticText(HTMLParser):
+    """Bounded, non-rendering checks for simple HTML. No browser or external I/O."""
+
+    void = set("area base br col embed hr img input link meta param source track wbr".split())
+
+    def __init__(self, selector):
+        super().__init__(convert_charrefs=True)
+        self.tokens = selector.split()
+        self.stack = []
+        self.matches = 0
+        self.text = []
+
+    def handle_starttag(self, tag, attrs):
+        if len(self.stack) >= 128:
+            raise ValueError("HTML nesting limit")
+        if tag in self.void:
+            return
+        props = dict(attrs)
+        if len(props) != len(attrs):
+            raise ValueError("duplicate attribute")
+        _, depth, skip = self.stack[-1] if self.stack else (None, 0, False)
+        skip = skip or tag in {"script", "style", "template"}
+        if not skip:
+            token = self.tokens[min(depth, len(self.tokens)-1)]
+            match = (token.lower() == tag or
+                     (token.startswith("#") and token[1:] == props.get("id")) or
+                     (token.startswith(".") and token[1:] in (props.get("class") or "").split()))
+            if match:
+                depth += 1
+                if depth >= len(self.tokens):
+                    self.matches += 1
+        self.stack.append((tag, depth, skip))
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag not in self.void:
+            self.handle_endtag(tag)
+
+    def handle_endtag(self, tag):
+        if not self.stack or self.stack.pop()[0] != tag:
+            raise ValueError("unbalanced HTML")
+
+    def handle_data(self, data):
+        if self.stack and self.stack[-1][1:] == (len(self.tokens), False):
+            self.text.append(data)
+
+
 def dom_matches(body, expected):
-    # Optional controller dependency. Inspect the rendered response offline.
-    # The candidate gets neither selectors nor expected text.
+    selector = expected["selector"]
+    if not valid_selector(selector) or len(body) > 65536:
+        return False
+    parser = StaticText(selector)
     try:
-        from playwright.sync_api import sync_playwright, Error
-    except ImportError as exc:
-        raise RuntimeError("browser driver missing") from exc
-    try:
-        with tempfile.TemporaryDirectory() as home, sync_playwright() as playwright:
-            browser = playwright.firefox.launch(headless=True, timeout=20000,
-                                                env={"PATH": os.environ["PATH"], "HOME": home})
-            context = browser.new_context(offline=True, service_workers="block",
-                                          java_script_enabled=False)
-            page = context.new_page()
-            page.set_content(body.decode(), timeout=10000)
-            matches = page.locator(expected["selector"]).all_inner_texts()
-            browser.close()
-            return matches == [expected["text"]]
-    except Error as exc:
-        raise RuntimeError("browser unavailable") from exc
+        with vm.wall_timeout(2):
+            parser.feed(body.decode())
+            parser.close()
+    except (ValueError, AssertionError, TimeoutError, RecursionError):
+        return False
+    return not parser.stack and parser.matches == 1 and "".join(parser.text) == expected["text"]
 
 
 def check(address, case):
@@ -155,7 +202,7 @@ def check(address, case):
             result["passed"] = dom_matches(payload, case["dom"])
         else:
             result["passed"] = payload == case["text"].encode()
-    except (ValueError, RecursionError, http.client.HTTPException, socket.timeout, ConnectionResetError):
+    except (ValueError, RecursionError, http.client.HTTPException, socket.timeout, ConnectionError):
         pass
     return result
 
@@ -164,7 +211,8 @@ START = (
     "sudo -n systemd-run --quiet --unit=saos-candidate --service-type=exec "
     "-p DynamicUser=yes -p StateDirectory=saos-candidate -p WorkingDirectory=/var/lib/saos-candidate "
     "-p PrivateIPC=yes -p ProtectHome=yes -p NoNewPrivileges=yes -p PrivateDevices=yes "
-    "-p ProtectProc=invisible -p CapabilityBoundingSet= -p MemoryMax=512M -p TasksMax=64 "
+    "-p TemporaryFileSystem=/dev/shm:mode=1777,size=16M -p ProtectProc=invisible "
+    "-p CapabilityBoundingSet= -p MemoryMax=512M -p TasksMax=64 "
     "-p ProtectKernelTunables=yes -p ProtectControlGroups=yes -p TimeoutStopSec=2s "
     "-p Restart=on-failure -p RestartSec=1s -p RuntimeMaxSec=15min "
     "-p StandardOutput=null -p StandardError=null /opt/candidate"
@@ -173,11 +221,11 @@ START = (
 
 def ready(guest, previous=b""):
     for _ in range(18):
-        code, out = guest.remote("ss -Hln 'sport = :8080' | grep -q 127.0.0.1:8080 && "
+        code, out = guest.remote("ss -Hlnt 'sport = :8080' | grep -q 127.0.0.1:8080 && "
                                  "systemctl show -p MainPID --value saos-candidate")
         if code == 0 and out.strip() not in (b"", b"0", previous):
             return out.strip()
-        if code == 255:
+        if code == 255 or code < 0:
             raise RuntimeError("lost control")
         time.sleep(.5)
     return None
@@ -202,11 +250,15 @@ def reboot(guest):
     raise RuntimeError("guest did not reboot")
 
 
-def evaluate(guest, cases, results):
-    code, _ = guest.remote(START)
-    if code == 255:
+def transition(guest, command, previous=b""):
+    code, _ = guest.remote(command)
+    if code == 255 or code < 0:
         raise RuntimeError("lost control")
-    pid = ready(guest) if not code else None
+    return ready(guest, previous) if code == 0 else None
+
+
+def evaluate(guest, cases, results):
+    pid = transition(guest, START)
     for index, case in enumerate(cases):
         action = case.get("action", "http")
         item = dict(index=index, action=action, passed=False)
@@ -214,13 +266,11 @@ def evaluate(guest, cases, results):
         if not pid:
             break
         if action == "crash":
-            remote(guest, "sudo -n systemctl kill -s KILL --kill-whom=main saos-candidate")
-            pid = ready(guest, pid)
+            pid = transition(guest, "sudo -n systemctl kill -s KILL --kill-whom=main saos-candidate", pid)
             item["passed"] = bool(pid)
         elif action == "reboot":
             reboot(guest)
-            remote(guest, START)
-            pid = ready(guest)
+            pid = transition(guest, START)
             item["passed"] = bool(pid)
         else:
             with forward(guest) as address:

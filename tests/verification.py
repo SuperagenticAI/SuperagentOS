@@ -12,7 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 sys.path.insert(0, str(Path("tools").resolve()))
 import qa
@@ -105,14 +105,14 @@ class Verification(unittest.TestCase):
     def test_guest_limits_and_transport(self):
         guest = qa.Guest(self.suite.parent, 23456, {})
         with patch.object(guest, "remote") as remote:
-            remote.return_value = (255, b"")
+            remote.side_effect = [(255, b""), (0, b"")]
             with self.assertRaises(RuntimeError):
                 guest.evaluate(b"")
-            command = remote.call_args.args[0]
+            command = remote.call_args_list[0].args[0]
             for setting in ("TimeoutStopSec=2s", "PrivateIPC=yes", "PrivateDevices=yes",
                             "TemporaryFileSystem=/dev/shm", "exit 254"):
                 self.assertIn(setting, command)
-            remote.return_value = (-25, b"x" * (qa.MAX_IO + 1))
+            remote.side_effect = [(-25, b"x" * (qa.MAX_IO + 1)), (0, b"")]
             self.assertEqual(guest.evaluate(b"")[0], 1)
 
     def test_signatures_bind_every_input(self):
@@ -187,6 +187,76 @@ class Verification(unittest.TestCase):
             results.append({"index":0,"passed":True})
         with patch.object(qa.service, "evaluate", side_effect=partial):
             self.assertEqual(self.invoke("inconclusive")["phase"], "checks")
+
+    def test_static_html_never_launches_a_browser(self):
+        case = {"selector":"main .bill", "text":"A & B"}
+        page = b'<main><h1 class="bill">A &amp; B<script>ignored()</script></h1></main>'
+        with patch("subprocess.Popen", side_effect=AssertionError("no subprocess")) as popen:
+            self.assertTrue(qa.service.dom_matches(page, case))
+            for bad in (page+page, page[:-6], b"<main>"*129, b"<main>wrong</main>"):
+                self.assertFalse(qa.service.dom_matches(bad, case))
+            popen.assert_not_called()
+        with self.assertRaises(ValueError):
+            qa.service.validate({"adapter":"http","checks":[
+                {"path":"/","status":200,"dom":{"selector":"script > div", "text":"a"}}]})
+
+    def test_cleanup_after_overflow_and_timeout(self):
+        guest = qa.Guest(self.suite.parent, 23456, {})
+        with patch.object(guest, "remote") as remote:
+            remote.side_effect = [subprocess.TimeoutExpired("case", 10), (0, b"")]
+            with self.assertRaises(subprocess.TimeoutExpired):
+                guest.evaluate(b"data")
+            self.assertIn("--unit=saos-case", remote.call_args_list[0].args[0])
+            self.assertIn("stop saos-case", remote.call_args.args[0])
+            remote.side_effect = [(0, b"ok"), (0, b"saos-case.service still active")]
+            with self.assertRaisesRegex(RuntimeError, "cleanup"):
+                guest.evaluate(b"data")
+
+    def test_service_connection_errors_are_failures(self):
+        for exc in (BrokenPipeError, ConnectionAbortedError, ConnectionRefusedError):
+            with patch.object(qa.service.Endpoint, "request", side_effect=exc()):
+                response = qa.service.check("sock", {"path":"/", "status":200, "text":"ok"})
+                self.assertFalse(response["passed"])
+
+    def test_crash_and_restart_failure_vs_transport(self):
+        self.assertIn("TemporaryFileSystem=/dev/shm:", qa.service.START)
+        for action in ("crash", "reboot"):
+            for rc in (1, 255):
+                checks = []
+                guest = Mock()
+                guest.remote.side_effect = [(0, b""), (0, b"412"), (rc, b"")]
+                with patch.object(qa.service, "reboot"):
+                    args = guest, [{"action":action}], checks
+                    if rc == 255:
+                        with self.assertRaises(RuntimeError):
+                            qa.service.evaluate(*args)
+                    else:
+                        qa.service.evaluate(*args)
+                        self.assertIs(checks[0]["passed"], False)
+                    self.assertIn("ss -Hlnt", guest.remote.call_args_list[1].args[0])
+
+    def test_signing_failure_is_inconclusive_on_disk(self):
+        self.argv.extend(["--sign-key", str(self.evidence.parent / "missing")])
+        self.assertEqual(self.invoke("inconclusive")["phase"], "signing")
+        self.assertFalse(list(self.evidence.glob("*.intoto.json")))
+
+    def test_statement_schema_age_and_ambiguity(self):
+        key = self.evidence.parent / "controller"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], check=True)
+        record = self.invoke("pass")
+        statement = self.evidence / "test"
+        values = [statement, key.with_suffix(".pub"), record["artifact_sha256"],
+                  record["suite_sha256"], record["image_sha256"]]
+        qa.evidence.sign(record, statement, key)
+        with patch.object(qa.evidence.time, "time", return_value=record["finished"]+61):
+            with self.assertRaises(ValueError):
+                qa.evidence.verify(*values, max_age=60)
+        wrong = self.evidence / "wrong"
+        qa.evidence.sign(dict(record, schema=2), wrong, key)
+        with self.assertRaises(ValueError):
+            qa.evidence.verify(wrong, *values[1:])
+        with self.assertRaises(ValueError):
+            json.loads('{"schema":0,"schema":1}', object_pairs_hook=qa.evidence.unique_fields)
 
     def test_network_and_mounts(self):
         with patch.object(qa.transport.shutil, "copyfile"), tempfile.TemporaryDirectory() as temp:

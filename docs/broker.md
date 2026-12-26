@@ -1,7 +1,7 @@
 # Optional host credential broker
 
-Use this when a provider accepts authenticated JSON POST requests and the
-operator wants to keep its bearer token on a trusted host. The machine can
+Use this when a provider accepts authenticated HTTPS requests and the
+operator wants to keep its credentials on a trusted host. The machine can
 spend the granted allowance and transmit data through each permitted route.
 Only authorize a service and account you trust with the submitted data.
 Use separate credentials with narrow scopes and provider-side spending limits.
@@ -13,7 +13,10 @@ networking and cannot start this broker.
 ```sh
 ./saos-vm up constrained --network restricted
 cat > routes.json <<'POLICY'
-{"inference":{"url":"https://provider.example/v1/responses","credential":"PROVIDER_TOKEN","requests":20}}
+{"inference":{"url":"https://provider.example/v1/responses","credential":"PROVIDER_TOKEN","requests":20,
+  "per_minute":5,"fields":["input"],
+  "pin":{"model":"replace-with-approved-model","max_output_tokens":512},
+  "token_budget":10240,"units_per_request":2,"budget_units":40}}
 POLICY
 vm_dir=${SAOS_VM_HOME:-$HOME/.local/state/superagentos/vms}/constrained
 python3 -I broker.py --instance "$vm_dir" --policy routes.json --audit broker.jsonl
@@ -32,18 +35,37 @@ printf '%s' '{"input":"sum 2 and 3"}' | \
 
 The default transport is an SSH-forwarded Unix socket. The server forbids
 remote TCP listeners. Stop the foreground broker to revoke that session.
-Restarting creates a new allowance. Old socket names can be removed after
+Old socket names can be removed after
 disconnect. Keep the audit file on private, trusted storage. Each record
 contains a session, approved route, timestamp and outcome. Neither the
 token nor the payload is recorded.
 
-The serialized broker accepts JSON objects up to 1 MiB. It fixes the method,
-URL and outgoing headers, verifies TLS, refuses redirects and withholds
-oversize, unsuccessful and literal token-echo responses. A request consumes
-one allowance before the network call, even on upstream failure. Responses
-are buffered up to 4 MiB. This interface supports neither streaming nor
-subscription credential extraction. A malicious upstream could encode and
-return a secret. The request cap is not a financial guarantee.
+The audit path selects a persistent SQLite ledger alongside it (for example,
+`broker.jsonl.sqlite3`). Keep the ledger intact across restarts and audit log
+rotation. Replacing it, changing the audit path or renaming a route starts
+a new allowance. Processes sharing this path and route share the same limits.
+
+* `requests` caps total forwarded calls. `per_minute` caps calls in a rolling
+  60-second window and defaults to 60. The broker reserves each call in a
+  transaction before contacting the provider, including calls that later fail.
+* `fields` allows only the named top-level client fields. Omitting it permits
+  arbitrary unpinned fields. `pin` injects operator-supplied fields. Clients
+  cannot set them. The broker rejects duplicate keys and non-finite numbers,
+  then serializes a sorted JSON object up to 1 MiB. Validate nested values
+  at the provider and use a narrow field list for sensitive operations.
+* `token_budget` requires scoped fields and one pinned output limit
+  (`max_tokens`, `max_completion_tokens` or `max_output_tokens`). Each call
+  reserves that entire amount. `units_per_request` and `budget_units` apply a
+  fixed operator-defined cost per call. Neither measures provider billing or
+  input tokens. Enforce actual financial limits with the provider.
+* The operator fixes the upstream `method` (POST by default, PUT or GET)
+  and `auth` (`bearer` by default or `x-api-key`). For GET, submit `{}` in
+  the normal guest request. The broker sends no body upstream.
+
+The broker verifies TLS, refuses redirects and withholds oversized,
+unsuccessful and literal token-echo responses. Responses are buffered up to
+4 MiB. Streaming and subscription credential extraction are unsupported.
+A malicious upstream could encode and return a secret.
 
 The CI test uses a private test CA and synthetic TLS provider, verifies that
 direct guest access to it fails, and checks header injection from the host.

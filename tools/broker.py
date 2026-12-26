@@ -13,6 +13,7 @@ import re
 import signal
 import socket
 import socketserver
+import sqlite3
 import ssl
 import subprocess
 import sys
@@ -29,27 +30,104 @@ MAX_OUTPUT = 4 * MAX_INPUT
 ROUTE = re.compile("[a-z][a-z0-9_-]{0,47}")
 
 
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate JSON field")
+    return fields
+
+
+def encoded(obj):
+    return json.dumps(obj, sort_keys=True, allow_nan=False, ensure_ascii=False,
+                      separators=(",", ":")).encode()
+
+
+def parse(data):
+    obj = json.loads(data.decode("utf-8"), object_pairs_hook=unique_fields)
+    if not isinstance(obj, dict):
+        raise ValueError("expected JSON object")
+    encoded(obj)  # Refuse non-finite numbers even in nested inputs.
+    return obj
+
+
 class Policy:
     def __init__(self, config, log, ca=None):
         self.log = log
         self.routes = {}
+        self.ledger = Path(str(log.name) + ".sqlite3")
         self.context = ssl.create_default_context(cafile=ca)
         self.secrets = []
         self.session = uuid.uuid4().hex
         for name, route in config.items():
-            if not ROUTE.fullmatch(name) or set(route) != {"url", "credential", "requests"}:
+            required = {"url", "credential", "requests"}
+            optional = {"method", "auth", "fields", "pin", "per_minute", "token_budget",
+                        "budget_units", "units_per_request"}
+            if (not ROUTE.fullmatch(name) or not isinstance(route, dict) or
+                    not required <= route.keys() <= required | optional):
                 raise ValueError("invalid broker route")
             url = urlsplit(route["url"])
             if (url.scheme != "https" or not url.hostname or url.username is not None
-                    or url.fragment or url.query or not url.path.startswith("/")
+                    or url.port == 0 or url.fragment or url.query or not url.path.startswith("/")
                     or url.path.startswith("//") or "\\" in url.path):
                 raise ValueError("expected a fixed HTTPS URL without credentials or query")
             count = route["requests"]
             token = os.environ[route["credential"]]
             if type(count) is not int or not 1 <= count <= 100000 or not re.fullmatch(r"[!-~]{8,8192}", token):
                 raise ValueError("invalid token or request allowance")
+            method = route.get("method", "POST")
+            auth = route.get("auth", "bearer")
+            fields, pin = route.get("fields"), route.get("pin", {})
+            if (method not in ("GET", "POST", "PUT") or auth not in ("bearer", "x-api-key")
+                    or not isinstance(pin, dict) or method == "GET" and (fields or pin)
+                    or fields is not None and (not isinstance(fields, list) or
+                       not all(isinstance(k, str) and k for k in fields) or
+                       len(set(fields)) != len(fields) or set(fields).intersection(pin))):
+                raise ValueError("invalid fixed request policy")
+            def limit(key, default):
+                value = route.get(key, default)
+                if type(value) is not int or not 1 <= value <= 10**12:
+                    raise ValueError("invalid broker limit")
+                return value
+            token_fields = {"max_tokens", "max_completion_tokens", "max_output_tokens"}
+            reserved = 0
+            if "token_budget" in route:
+                fixed = token_fields.intersection(pin)
+                if (len(fixed) != 1 or fields is None or token_fields.intersection(fields)
+                        or "n" in fields or pin.get("n", 1) != 1):
+                    raise ValueError("token budget requires one pinned output limit and scoped fields")
+                reserved = pin[fixed.pop()]
+                if type(reserved) is not int or not 1 <= reserved <= 10**8:
+                    raise ValueError("invalid token reservation")
+            if ("budget_units" in route) != ("units_per_request" in route):
+                raise ValueError("provide both cost limits")
             self.secrets.append(token.encode())
-            self.routes[name] = dict(url=url, token=token, remaining=count)
+            self.routes[name] = dict(url=url, token=token, count=count, method=method,
+                auth=auth, fields=fields, pin=pin, rate=limit("per_minute", 60),
+                reserved=reserved, token_budget=limit("token_budget", 10**12),
+                cost=limit("units_per_request", 1), budget=limit("budget_units", 10**12))
+
+    def reserve(self, name, route):
+        # The audit path identifies the operator-controlled budget. Serialize
+        # concurrent brokers and charge before any network operation.
+        with contextlib.closing(sqlite3.connect(self.ledger, timeout=5)) as db, db:
+            db.execute("PRAGMA synchronous=FULL")
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("CREATE TABLE IF NOT EXISTS charges("
+                       "route TEXT, at INTEGER, tokens INTEGER, cost INTEGER)")
+            db.execute("CREATE INDEX IF NOT EXISTS recent ON charges(route, at)")
+            now = time.time_ns()
+            count, tokens, cost, recent = db.execute(
+                "SELECT count(*),coalesce(sum(tokens),0),coalesce(sum(cost),0),"
+                "coalesce(sum(at>?),0) FROM charges WHERE route=?",
+                (now - 60_000_000_000, name)).fetchone()
+            if (count >= route["count"] or tokens + route["reserved"] > route["token_budget"]
+                    or cost + route["cost"] > route["budget"]):
+                return "exhausted"
+            if recent >= route["rate"]:
+                return "rate-limited"
+            db.execute("INSERT INTO charges VALUES(?,?,?,?)",
+                       (name, now, route["reserved"], route["cost"]))
+        return None
 
     def audit(self, route, outcome):
         data = {"session": self.session, "route": route if route in self.routes else None,
@@ -63,23 +141,40 @@ class Policy:
             self.audit(None, "denied")
             return 403, b"{}"
         route = self.routes[name]
-        if route["remaining"] <= 0:
-            self.audit(name, "exhausted")
-            return 429, b"{}"
         try:
-            if len(payload) > MAX_INPUT or not isinstance(json.loads(payload), dict):
+            if len(payload) > MAX_INPUT:
+                raise ValueError()
+            body = parse(payload)
+            if (route["fields"] is not None and not body.keys() <= set(route["fields"])
+                    or body.keys() & route["pin"].keys() or route["method"] == "GET" and body):
+                raise ValueError()
+            body.update(route["pin"])
+            payload = encoded(body)
+            if len(payload) > MAX_INPUT or body.get("stream", False) is not False:
                 raise ValueError()
         except (ValueError, RecursionError):
             self.audit(name, "invalid")
             return 400, b"{}"
-        route["remaining"] -= 1
+        try:
+            denied = self.reserve(name, route)
+        except sqlite3.Error:
+            self.audit(name, "ledger-unavailable")
+            return 503, b"{}"
+        if denied:
+            self.audit(name, denied)
+            return 429, b"{}"
         self.audit(name, "sent")
         target = route["url"]
         conn = http.client.HTTPSConnection(target.hostname, port=target.port,
                                            context=self.context, timeout=20)
         try:
-            conn.request("POST", target.path, body=payload, headers={
-                "Content-Type": "application/json", "Authorization": "Bearer " + route["token"]})
+            headers = {"Content-Type": "application/json"}
+            if route["auth"] == "bearer":
+                headers["Authorization"] = "Bearer " + route["token"]
+            else:
+                headers["x-api-key"] = route["token"]
+            conn.request(route["method"], target.path,
+                         body=None if route["method"] == "GET" else payload, headers=headers)
             upstream = conn.getresponse()
             response = upstream.read(MAX_OUTPUT + 1)
             if (upstream.status // 100 != 2 or len(response) > MAX_OUTPUT
@@ -103,10 +198,14 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def send_error(self, code, message=None, explain=None):
+        self.server.policy.audit(None, f"http-{code}")
+        super().send_error(code)
+
     def do_POST(self):
         size = self.headers.get("Content-Length", "")
         if (not re.fullmatch(r"[0-9]{1,7}", size) or int(size) > MAX_INPUT or
-                self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length")) != 1):
+                "Transfer-Encoding" in self.headers or len(self.headers.get_all("Content-Length")) != 1):
             self.send_error(400)
             return
         payload = self.rfile.read(int(size))
@@ -177,7 +276,7 @@ def main():
         raise ValueError("create a VM with --network restricted")
     with contextlib.ExitStack() as stack:
         log = stack.enter_context(args.audit.open("a"))
-        policy = Policy(json.loads(args.policy.read_bytes()), log, args.ca)
+        policy = Policy(parse(args.policy.read_bytes()), log, args.ca)
         if args.vsock_port is not None:
             if not info.get("cid") or not 1024 <= args.vsock_port <= 2**32 - 2:
                 raise ValueError("requires --vsock-cid at VM creation and a valid port")
@@ -206,5 +305,5 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         pass
-    except (OSError, ValueError, KeyError, TypeError, RuntimeError, AttributeError):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError, RuntimeError, AttributeError):
         sys.exit("broker unavailable, check host configuration and tunnel")

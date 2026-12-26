@@ -50,9 +50,9 @@ def stdio(protocol, command):
                 if result.get("protocolVersion") != 1:
                     raise ValueError("unsupported ACP version")
                 return result
-            result = request(1, "initialize", protocolVersion="2025-06-18",
+            result = request(1, "initialize", protocolVersion="2025-11-25",
                              capabilities={}, clientInfo=client)
-            if result.get("protocolVersion") not in ("2024-11-05", "2025-03-26", "2025-06-18"):
+            if result.get("protocolVersion") not in ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"):
                 raise ValueError("unsupported MCP version")
             send(method="notifications/initialized")
             capabilities = result.get("capabilities")
@@ -118,5 +118,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
         sys.exit(f"saos-probe: {exc}")

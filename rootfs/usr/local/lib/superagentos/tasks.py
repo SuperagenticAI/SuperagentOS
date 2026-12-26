@@ -6,7 +6,6 @@ import asyncio
 import json
 import os
 import fcntl
-import shutil
 import signal
 import subprocess
 import tempfile
@@ -14,6 +13,7 @@ import time
 import uuid
 from pathlib import Path
 
+import state
 import workspaces
 from state import database, digest, event, flush_directory, identifier, name, state_dir
 
@@ -29,7 +29,7 @@ async def invoke(worker, request, cwd):
         data.write(json.dumps(request).encode() + b"\n")
         data.seek(0)
         proc = subprocess.Popen([worker], stdin=data, stdout=subprocess.PIPE,
-                                start_new_session=True, cwd=cwd)
+                                start_new_session=True, cwd=cwd, umask=state.caller_umask)
     transport = None
     try:
         reader = asyncio.StreamReader()
@@ -101,6 +101,7 @@ def workers(args):
 def collect(files, cwd, run, task):
     if not isinstance(files, list) or len(files) > 8:
         raise ValueError("expected up to 8 artifact references")
+    cwd = cwd.resolve(strict=True)
     result = []
     for item in files:
         if not isinstance(item, str) or not item or Path(item).is_absolute():
@@ -118,7 +119,15 @@ def collect(files, cwd, run, task):
         # The SQLite commit must never make a completed node visible before
         # its artifact bytes and all newly created directory entries are durable.
         with source.open("rb") as reader, path.open("xb") as saved:
-            shutil.copyfileobj(reader, saved)
+            remaining = size
+            while remaining:
+                block = reader.read(min(remaining, 1024**2))
+                if not block:
+                    raise ValueError("artifact shrank during capture")
+                saved.write(block)
+                remaining -= len(block)
+            if reader.read(1):
+                raise ValueError("artifact grew during capture")
             saved.flush()
             if saved.tell() != size:
                 raise ValueError("artifact size changed during capture")
@@ -145,7 +154,7 @@ class Run:
             self.nodes = {"0": dict(goal=args.goal, status="queued", role="default",
                                     workspace=args.workspace)}
             self.record = dict(run=self.id, started=int(time.time()), workers=workers(args),
-                               cwd=str(Path.cwd()), overlay=args.overlay, failure=args.failure,
+                               cwd=str(Path.cwd().resolve(strict=True)), overlay=args.overlay, failure=args.failure,
                                limits=dict(jobs=args.jobs, tasks=args.max_tasks, depth=args.max_depth,
                                            seconds=args.timeout, call_seconds=args.call_timeout))
         else:
@@ -242,7 +251,7 @@ class Run:
                 async with asyncio.timeout(self.limits["call_seconds"]):
                     reply = await invoke(worker, request, cwd)
             if reply.keys() <= {"result", "artifacts"} and isinstance(reply.get("result"), str):
-                artifacts = collect(reply.get("artifacts", []), cwd, self.id, key)
+                artifacts = await asyncio.to_thread(collect, reply.get("artifacts", []), cwd, self.id, key)
                 node.update(status="completed", result=reply["result"], artifacts=artifacts,
                             updated=int(time.time()))
                 node.pop("error", None)
@@ -262,6 +271,9 @@ class Run:
         self.record.update(status="running", attempt=self.record.get("attempt", 0) + 1)
         self.commit("0", meta=True)
         event(self.id, "task.start", attempt=self.record["attempt"])
+        def terminate(*_):
+            raise KeyboardInterrupt
+        previous = signal.signal(signal.SIGTERM, terminate)
         try:
             asyncio.run(self.run())
         except (OSError, ValueError, KeyboardInterrupt, subprocess.SubprocessError) as exc:
@@ -272,6 +284,8 @@ class Run:
             self.record.update(status="failed", error=error or "interrupted")
         else:
             self.record["status"] = "completed"
+        finally:
+            signal.signal(signal.SIGTERM, previous)
         self.record["finished"] = int(time.time())
         self.commit(*(k for k, n in self.nodes.items() if n["status"] == "incomplete"), meta=True)
         event(self.id, "task.end", status=self.record["status"])

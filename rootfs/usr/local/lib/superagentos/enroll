@@ -65,6 +65,7 @@ if [[ ! -s $key ]]; then
 fi
 if [[ ! -s $host ]]; then
     ssh-keygen -q -t ed25519 -N '' -f "$host"
+    sync -f "$host"
 fi
 fingerprint=$(ssh-keygen -lf "$host.pub")
 echo "SuperagentOS SSH host key $fingerprint"

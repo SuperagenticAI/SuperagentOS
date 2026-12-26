@@ -10,6 +10,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 from threading import Thread
 import unittest
 
@@ -71,6 +72,41 @@ class Broker(unittest.TestCase):
         self.assertNotIn(self.token, self.audit.read_text())
         self.assertEqual(self.server.calls, [("/"+r, "Bearer "+self.token) for r in self.routes])
 
+    def test_limits(self):
+        route = self.routes["model"]
+        config = {
+            "fixed": dict(route, requests=3, fields=["input"], pin={"model":"small", "max_tokens":12},
+                          token_budget=20, auth="x-api-key", method="PUT"),
+            "slow": dict(route, requests=4, per_minute=1),
+            "cost": dict(route, requests=4, units_per_request=3, budget_units=5),
+            "read": dict(route, requests=2, method="GET"),
+        }
+        with self.audit.open("a") as log, patch.object(broker.http.client, "HTTPSConnection") as connect:
+            response = connect.return_value.getresponse.return_value
+            response.read.return_value = b"ok"
+            response.status = 200
+            def call(route, body=b"{}"):
+                return broker.Policy(config, log, self.ca).call(route, body)[0]
+            for payload in (b'{"input":{"x":2,"x":3}}', b'{"model":"other"}',
+                            b'{"input":NaN}', b'{"input":1e999}', b'{"extra":""}'):
+                self.assertEqual(call("fixed", payload), 400)
+            connect.assert_not_called()
+            self.assertEqual(call("fixed", b'{ "input": "test" }'), 200)
+            request = connect.return_value.request.call_args
+            self.assertEqual(request.args, ("PUT", "/model"))
+            self.assertEqual(request.kwargs["headers"]["x-api-key"], self.token)
+            self.assertEqual(request.kwargs["body"], b'{"input":"test","max_tokens":12,"model":"small"}')
+            self.assertEqual(call("fixed"), 429)
+            for route in ("cost", "slow"):
+                self.assertEqual(call(route), 200)
+                self.assertEqual(call(route), 429)
+            self.assertEqual(call("read", b'{"body":"no"}'), 400)
+            self.assertEqual(call("read"), 200)
+            self.assertIsNone(connect.return_value.request.call_args.kwargs["body"])
+            self.assertEqual(connect.return_value.request.call_args.args[0], "GET")
+        self.assertIn("rate-limited", self.audit.read_text())
+        self.assertNotIn(self.token, self.audit.read_text())
+
     @unittest.skipUnless(os.getenv("SAOS_TEST_INSTANCE"), "requires a disposable VM")
     def test_tunnel(self):
         name = os.environ["SAOS_TEST_INSTANCE"]
@@ -92,10 +128,14 @@ test "$(sudo -n sshd -T | grep ^permitlisten)" = "permitlisten none"
 if curl -kfsS --connect-timeout 3 --max-time 6 -d '{}' "https://10.0.2.2:$2/model"; then exit 1; fi
 printf '{}' | saos request model --socket "$1"
 test "$(curl -s --unix-socket "$1" -o /dev/null -w '%{http_code}' -d '{}' http://localhost/v1/other)" = 403
+test "$(curl -s --unix-socket "$1" -o /dev/null -w '%{http_code}' http://localhost/v1/model)" = 501
+test "$(curl -s --unix-socket "$1" -o /dev/null -w '%{http_code}' -H 'Transfer-Encoding: chunked' -d '{}' http://localhost/v1/model)" = 400
 """, stdout=subprocess.PIPE, timeout=90, check=True)
                 self.assertEqual(json.loads(result.stdout), {"ok": True})
                 self.assertEqual(self.server.calls, [("/model", "Bearer " + self.token)])
                 self.assertNotIn(self.token, self.audit.read_text())
+                for event in ("http-400", "http-501"):
+                    self.assertIn(event, self.audit.read_text())
             finally:
                 proc.terminate()
 

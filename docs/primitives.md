@@ -17,7 +17,8 @@ saos output "$id" --stream changes
 saos trace export "$id" > events.jsonl
 ```
 
-Commands run directly with stdin closed. Pass a shell explicitly for a pipeline.
+Commands and task workers inherit the caller's umask. Private state uses
+a restrictive umask of 0077. Commands run directly with stdin closed. Pass a shell explicitly for a pipeline.
 The CLI propagates the command status, reports signals as 128 plus signal
 number and returns 124 for a deadline. Inspect `timed_out` to disambiguate.
 The receipt includes the group leader PID, elapsed milliseconds, Linux peak
@@ -26,7 +27,10 @@ per stream. The saved prefix defaults to 8 MiB per stream. Use
 `--log-limit BYTES` up to 64 MiB. The process keeps draining output after
 the cap. Pages use byte offsets, up to 64 KiB, with UTF-8 replacement for
 invalid text. Line numbers are inclusive and grep uses a literal substring.
-Read raw pages for an uninterrupted sequence. Treat logs as sensitive.
+Resume with the returned `next_offset`, including when a matching line
+spans pages. A text page can use up to three extra bytes to complete its
+first UTF-8 character if the requested limit is smaller. Read raw pages
+for an uninterrupted sequence. Treat logs as sensitive.
 
 `--track` compares file contents, modes and links in quiescent trees of up
 to 50,000 entries. It skips Git metadata, workspace metadata and local state.
@@ -49,7 +53,9 @@ saos checkpoint list invoices
 ```
 
 A named project is a directory under `/work` or `SAOS_WORK_ROOT`.
-Quiesce all writers before checkpointing. A save takes a complete snapshot
+Quiesce all writers before checkpointing. The runtime flushes checkpoint
+files, directories and branch metadata before recording delegated children
+in SQLite. Allow space and time for complete copies on ext4. A save takes a complete snapshot
 using `cp -a --reflink=auto`. This costs a full copy on ext4. Forking an
 already saved checkpoint with `--overlay` uses a read-only lower tree and a
 private writable upper layer. The active branch needs a Linux mount using

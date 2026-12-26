@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Per-operator storage. The guest is not a trusted evidence store."""
 
+import codecs
 import contextlib
 import fcntl
 import hashlib
@@ -11,6 +12,24 @@ import sqlite3
 import tempfile
 import time
 from pathlib import Path
+
+
+# Set by the CLI before switching to a private mask for service metadata.
+caller_umask = -1
+
+
+def text_page(stream, data):
+    """End a page between characters. A single code point may need up to four bytes."""
+    while stream.tell() < os.fstat(stream.fileno()).st_size and data:
+        text, consumed = codecs.utf_8_decode(data, "replace", False)
+        if consumed:
+            stream.seek(consumed - len(data), 1)
+            return text
+        extra = stream.read(1)
+        if not extra:
+            break
+        data += extra
+    return data.decode(errors="replace")
 
 
 def state_dir(name=""):

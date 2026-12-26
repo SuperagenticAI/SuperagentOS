@@ -14,6 +14,7 @@ import uuid
 from contextlib import ExitStack
 from pathlib import Path
 
+import state
 import workspaces
 from state import event, identifier, save, state_dir
 
@@ -31,7 +32,7 @@ def capture(argv, cwd, folder, timeout, limit):
         logs = {key: stack.enter_context((folder / key).open("xb")) for key in sizes}
         proc = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                start_new_session=True, bufsize=0)
+                                start_new_session=True, bufsize=0, umask=state.caller_umask)
         timed_out = False
         try:
             for key in sizes:
@@ -96,7 +97,7 @@ def execute(args):
     save(folder / "receipt.json", record)
     for key in record["bytes"]:
         with (folder / key).open("rb") as log:
-            record[key] = log.read(args.inline).decode(errors="replace")
+            record[key] = state.text_page(log, log.read(args.inline))
     record["inline_truncated"] = any(n > min(args.inline, args.log_limit)
                                      for n in record["bytes"].values())
     code = 124 if record["timed_out"] else record["exit_code"]
@@ -110,7 +111,7 @@ def output(args):
         return record, 0
     if args.stream == "changes":
         return json.loads((folder / "changes.json").read_bytes()), 0
-    if args.offset < 0 or not 1 <= args.limit <= 65536:
+    if not 0 <= args.offset <= 2**63-1 or not 1 <= args.limit <= 65536:
         raise ValueError("invalid offset or page size")
     start, end = 1, sys.maxsize
     if args.lines:
@@ -119,12 +120,27 @@ def output(args):
             raise ValueError("use inclusive lines A:B without a byte offset")
     buf = bytearray()
     with (folder / args.stream).open("rb") as log:
-        log.seek(args.offset)
+        log.seek(min(args.offset, os.fstat(log.fileno()).st_size))
         if args.lines or args.grep is not None:
             needle = (args.grep or "").encode()
+            # A cursor can point into an already matched line. Recover its
+            # beginning to evaluate the filter against the entire logical line.
+            if needle and 0 < args.offset < os.fstat(log.fileno()).st_size:
+                pos = args.offset
+                while pos:
+                    start_pos = max(0, pos - 65536)
+                    log.seek(start_pos)
+                    newline = log.read(pos - start_pos).rfind(b"\n")
+                    if newline >= 0:
+                        pos = start_pos + newline + 1
+                        break
+                    pos = start_pos
+                log.seek(pos)
             # Stop at the requested line without consuming the next page.
             for number, line in enumerate(itertools.islice(log, min(end, sys.maxsize)), start=1):
                 if number >= start and needle in line:
+                    skip = max(0, args.offset - (log.tell() - len(line)))
+                    line = line[skip:]
                     consumed = min(len(line), args.limit - len(buf))
                     buf.extend(line[:consumed])
                     if len(buf) == args.limit:
@@ -132,8 +148,9 @@ def output(args):
                         break
         else:
             buf.extend(log.read(args.limit))
+        data = state.text_page(log, buf)
         next_offset = log.tell() if log.tell() < os.fstat(log.fileno()).st_size else None
-    return {"data": buf.decode(errors="replace"), "next_offset": next_offset,
+    return {"data": data, "next_offset": next_offset,
             "log_truncated": record["log_truncated"][args.stream]}, 0
 
 

@@ -38,7 +38,14 @@ if case == "hang":
 if case == "exit":
     sys.exit(255)
 if case == "large":
-    print("X" * 100000)
+    try:
+        sys.stdout.write("X" * 1000000)
+        sys.stdout.flush()
+    except BrokenPipeError:
+        pass
+    # Keep the unit alive even after the local ssh writer is killed.
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.pause()
 else:
     print("only-on-controller", file=sys.stderr)
     print('{"verdict":"pass"}')

@@ -13,6 +13,8 @@ import subprocess
 import sys
 import uuid
 
+import state
+
 
 MAX_REQUEST = 128 * 1024
 TEXT = {"type": "string"}
@@ -42,10 +44,11 @@ def read_context(args):
         f.seek(args.offset)
         data = f.read(args.limit)
         size = os.fstat(f.fileno()).st_size
-    after = args.offset + len(data)
+        text = base64.b64encode(data).decode() if args.base64 else state.text_page(f, data)
+        after = f.tell()
     return dict(offset=args.offset, size=size, next_offset=after if after < size else None,
                 encoding="base64" if args.base64 else "utf-8",
-                data=base64.b64encode(data).decode() if args.base64 else data.decode(errors="replace")), 0
+                data=text), 0
 
 
 def dispatch(key, parameters):
@@ -82,7 +85,7 @@ def dispatch(key, parameters):
     if key in ("exec", "search"):
         command.extend(["--", *argv])
     result = subprocess.run([sys.executable, "-I", Path(sys.argv[0]).resolve(), *command],
-                            stdin=subprocess.DEVNULL, capture_output=True)
+                            stdin=subprocess.DEVNULL, capture_output=True, umask=state.caller_umask)
     if not result.stdout:
         raise ValueError("invalid invocation")
     return {"code": result.returncode, "result": json.loads(result.stdout)}
@@ -157,6 +160,18 @@ CARD = {"protocolVersion": "0.3.0", "name": "SuperagentOS", "version": "1",
 class LocalAPI(BaseHTTPRequestHandler):
     timeout = 30
 
+    def handle(self):
+        # Bound the request headers and body even under slow continuous input.
+        def expired(*_):
+            raise TimeoutError("request deadline exceeded")
+        previous = signal.signal(signal.SIGALRM, expired)
+        try:
+            signal.alarm(self.timeout)
+            super().handle()
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous)
+
     def log_message(self, *args):
         pass
 
@@ -177,10 +192,18 @@ class LocalAPI(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
-            size = int(self.headers.get("Content-Length", "-1"))
-            if self.headers.get("Transfer-Encoding") or not 0 < size <= MAX_REQUEST:
+            lengths = self.headers.get_all("Content-Length", [])
+            if ("Transfer-Encoding" in self.headers or len(lengths) != 1 or
+                    not lengths[0].isascii() or not lengths[0].isdigit()):
                 raise ValueError()
-            request = json.loads(self.rfile.read(size))
+            size = int(lengths[0])
+            if not 0 < size <= MAX_REQUEST:
+                raise ValueError()
+            raw = self.rfile.read(size)
+            if len(raw) != size:
+                raise ValueError()
+            request = json.loads(raw)
+            signal.alarm(0)  # Commands have a separate execution deadline.
             if self.path == "/a2a":
                 return self.respond(rpc(request, a2a=True))
             if self.path.startswith("/v1/"):

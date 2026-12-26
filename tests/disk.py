@@ -66,6 +66,18 @@ def verify(image, scratch):
     esp, system = table["partitions"]
     check((esp["start"], esp["size"], system["start"], system["size"]) ==
           (2048, 262144, 264192, 16510976), "unexpected GPT partitions")
+    # mtools reads the FAT partition directly from the regular image.
+    loader = scratch / "disk.efi"
+    arch = image.stem.rsplit("-", 1)[-1]
+    filename, machine = {"amd64": ("BOOTX64.EFI", 0x8664),
+                         "arm64": ("BOOTAA64.EFI", 0xaa64)}[arch]
+    run("mcopy", "-i", f"{raw}@@1048576", f"::/EFI/BOOT/{filename}", loader)
+    code = loader.read_bytes()
+    pe = int.from_bytes(code[60:64], "little")
+    check(code[:2] == b"MZ" and code[pe:pe+4] == b"PE\0\0" and
+          int.from_bytes(code[pe+4:pe+6], "little") == machine and
+          int.from_bytes(code[pe+92:pe+94], "little") == 10,
+          "missing or wrong UEFI application")
     root = scratch / "root.img"
     run("dd", "if=" + str(raw), "of=" + str(root), "bs=1M", "skip=129", "count=8062",
         "conv=sparse", "status=none")
@@ -75,8 +87,9 @@ def verify(image, scratch):
           "missing or insecure first-boot marker")
     for source in Path("build/overlay.list").read_text().splitlines():
         program = source.removeprefix("rootfs/")
-        if not program.startswith("usr/local/"):
-            continue
+        if program.startswith("etc/"):
+            mode = "100440" if program.startswith("etc/sudoers.d/") else "100644"
+            check(files.get("/" + program) == (mode, "0", "0"), f"unsafe {program}")
         check(run("debugfs", "-R", "cat /" + program, root) == Path("rootfs", program).read_bytes(),
               f"unexpected {program}")
     check(f'BUILD_ID="{image.stem}"'.encode() in run("debugfs", "-R", "cat /etc/os-release", root),

@@ -10,6 +10,8 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+import sys
 
 CLI = os.getenv("SAOS_CLI") or Path("rootfs/usr/local/bin/saos").resolve()
 
@@ -63,6 +65,63 @@ class Primitives(Case):
         self.assertEqual(cmd["bytes"]["stdout"], 300001)
         self.assertEqual(self.invoke("output", cmd["run"])["data"], "a"*51)
         self.assertEqual(self.invoke("output", cmd["run"], "--grep", "a", "--limit", "7")["next_offset"], 7)
+
+    def test_grep_continues_matching_lines(self):
+        run = self.invoke("exec", "--", "printf", "match long tail 🌏\nno\nmatch again\n")["run"]
+        offset, data = 0, ""
+        for _ in range(20):
+            part = self.invoke("output", run, "--grep", "match", "--offset", str(offset), "--limit", "4")
+            data += part["data"]
+            if part["next_offset"] is None:
+                break
+            self.assertGreater(part["next_offset"], offset)
+            offset = part["next_offset"]
+        self.assertEqual(data, "match long tail 🌏\nmatch again\n")
+
+    def test_command_umask_and_private_logs(self):
+        result = subprocess.run([CLI, "exec", "--", "touch", "built"], cwd=self.path, env=self.env,
+                                umask=0o027, capture_output=True, check=True)
+        self.assertEqual((self.path/"built").stat().st_mode & 0o777, 0o640)
+        run = json.loads(result.stdout)["run"]
+        self.assertEqual((self.state/"commands"/run/"stdout").stat().st_mode & 0o777, 0o600)
+
+    def test_workspace_flush_failure_and_restore_rollback(self):
+        sys.path.insert(0, str(Path("rootfs/usr/local/lib/superagentos").resolve()))
+        try:
+            import workspaces
+        finally:
+            sys.path.pop(0)
+        with patch.dict(os.environ, SAOS_WORK_ROOT=str(self.path)):
+            project = self.path/"proj"
+            project.mkdir()
+            (project/"a").write_text("done")
+            with patch.object(workspaces.os, "fsync", side_effect=OSError("disk error")):
+                with self.assertRaisesRegex(OSError, "disk error"):
+                    workspaces.checkpoint("proj", "bad")
+            self.assertFalse(workspaces.point("proj", "bad").exists())
+            workspaces.checkpoint("proj", "good")
+            (project/"a").write_text("new")
+            with patch.object(workspaces.ctypes, "CDLL") as lib:
+                lib.return_value.renameat2.return_value = -1
+                with self.assertRaises(OSError):
+                    workspaces.restore("proj", "good")
+            self.assertEqual((project/"a").read_text(), "new")
+            self.assertEqual(list(workspaces.point("proj","good").parent.glob("before-*")), [])
+
+    def test_git_subdir(self):
+        top = self.path/"repo"
+        sub = top/"inner"
+        sub.mkdir(parents=True)
+        src = top/"file"
+        src.write_text("first")
+        for cmd in (["init"], ["add","file"], ["-c","user.name=t","-c","user.email=t@example.invalid",
+                                                   "commit","-m","init"]):
+            subprocess.run(["git","-C",top,*cmd],check=True,capture_output=True)
+        self.invoke("memory","put","sub","--git",sub,data="saved")
+        info = self.invoke("memory","get","sub")
+        self.assertEqual(info["git"]["path"], str(top))
+        src.write_text("different")
+        self.assertTrue(self.invoke("memory","get","sub",code=3)["stale"])
 
     def test_deadline(self):
         cmd = self.invoke("exec", "--timeout", "1", "--", "sleep", "90", code=124)

@@ -84,9 +84,22 @@ class Guest:
             raise RuntimeError("delivery failed")
 
     def evaluate(self, data):
+        # Losing the local SSH writer on a flood does not stop the guest
+        # unit. Never submit the next input before PID 1 confirms removal.
+        try:
+            return self._case(data)
+        finally:
+            code, remaining = self.remote(
+                "sudo -n systemctl stop saos-case.service 2>/dev/null || :; "
+                "sudo -n systemctl reset-failed saos-case.service 2>/dev/null || :; "
+                "systemctl list-units --plain --no-legend --all --no-pager saos-case.service")
+            if code or remaining.strip():
+                raise RuntimeError("case cleanup could not be confirmed")
+
+    def _case(self, data):
         # Each case starts a transient unit with no access to the QA account.
         code, output = self.remote(
-            "sudo -n systemd-run --quiet --wait --pipe --collect --service-type=exec "
+            "sudo -n systemd-run --quiet --unit=saos-case --wait --pipe --collect --service-type=exec "
             "-p DynamicUser=yes -p PrivateNetwork=yes -p NoNewPrivileges=yes "
             "-p PrivateIPC=yes -p PrivateDevices=yes -p ProtectProc=invisible "
             "-p ProtectHome=yes -p ProtectKernelTunables=yes -p ProtectControlGroups=yes "
@@ -226,12 +239,16 @@ def main():
     record.update(verdict=verdict, finished=int(time.time()))
     try:
         args.evidence.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if args.sign_key and record["phase"] == "finished":
+            try:
+                evidence.sign(record, args.evidence / (record["id"] + ".intoto.json"), args.sign_key)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                verdict = "inconclusive"
+                record.update(verdict=verdict, phase="signing")
         with (args.evidence / (record["id"] + ".json")).open("x") as report:
             json.dump(record, report, sort_keys=True)
             report.flush()
             os.fsync(report.fileno())
-        if args.sign_key and record["phase"] == "finished":
-            evidence.sign(record, args.evidence / (record["id"] + ".intoto.json"), args.sign_key)
     except (OSError, ValueError, subprocess.SubprocessError):
         verdict = "inconclusive"
     # Deliberately omit all case details, internal errors and policy identifiers.

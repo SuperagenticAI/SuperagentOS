@@ -8,6 +8,7 @@ import time
 
 
 request = json.load(sys.stdin)
+assert Path("input").read_text().strip() == "checkpoint"
 if request["phase"] == "join":
     first, second = request["children"]
     artifact = Path(first["artifacts"][0]["path"])

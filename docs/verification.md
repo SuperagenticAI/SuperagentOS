@@ -100,7 +100,9 @@ Success covers only the specified behavior of the tested bytes. Repeat QA
 when the artifact, suite, platform or trusted image changes.
 
 Guest exit 255 is recorded as 254 to reserve SSH status 255 for transport
-errors. Output above 64 KiB fails the case.
+errors. Output above 64 KiB fails the case. The controller stops the
+transient unit after each case and verifies it is gone before the next.
+An uncertain cleanup or lost SSH connection makes the run inconclusive.
 
 The private file `<id>.json` records the suite and image digests, artifact
 identity, architecture, timestamps, phase, per-case index, exit code, outcome
@@ -135,6 +137,12 @@ template. The normal image workflow uses **public synthetic fixtures only**.
    failure or error. A separate job posts the status. Only QA can access the
    evidence artifact, retained for 14 days. No test logs or QA URLs are posted
    to the source repository. There is no automatic merge or deployment.
+
+The template serializes dispatches per commit and counts pending status
+records across runners. It allows three reservations per SHA and rejects
+job reruns. Use a fresh dispatch to retry. Protect the status history and
+writer identity. Enforcing a single allowance across multiple commits
+requires a persistent, trusted counter keyed by change.
 
 Require the check from the specific trusted app where supported. A context
 name alone cannot authenticate a writer. If other actors can set that status,
@@ -192,13 +200,19 @@ process. A reboot requires a different Linux boot ID, the original SSH host
 key and a successful service start. Include a subsequent request to establish
 what survived. Test with `make service-smoke`.
 
-For optional static page checks, install Playwright and its Firefox build
-in a separate trusted QA environment. Use a `dom` expectation such as
-`{"selector":"main h1","text":"Invoice"}` in place of `json`. A fresh
-headless Firefox context inspects the response offline, with JavaScript,
-service workers and external requests disabled. This tests server-rendered
-content. It does not exercise interactive JavaScript or remote assets.
-Neither Firefox nor Playwright is shipped in the OS.
+A broken HTTP connection, missing candidate process or failure to start
+after reboot fails the check. Loss of the controller's SSH transport makes
+the run inconclusive. The guest checks TCP readiness and gives each service
+invocation private temporary shared memory.
+
+For static pages, use a `dom` expectation such as
+`{"selector":"main h1","text":"Invoice"}` in place of `json`. A Python
+parser compares the exact descendant text of a single matching element.
+It accepts up to eight space-separated tags, IDs or classes as a descendant
+selector. Use balanced UTF-8 HTML up to 64 KiB and 128 levels deep. Script,
+style and template content is skipped. The controller never launches a
+browser, executes JavaScript or fetches resources. This check cannot
+establish rendered appearance or interactive behavior.
 
 ## Signed evidence and repeat attempts
 
@@ -218,13 +232,15 @@ python3 -I tools/qa.py --arch amd64 --suite private/suite.json \
   --evidence private/evidence > receipt.json
 id=$(jq -er .id receipt.json)
 python3 -I tools/evidence.py "private/evidence/$id.intoto.json" \
-  --public-key private/controller.pub --receipt "$id" --revision "$COMMIT" \
+  --public-key private/controller.pub --max-age 900 --receipt "$id" --revision "$COMMIT" \
   --sha256 "$ARTIFACT_SHA" --suite-sha256 "$SUITE_SHA" --image-sha256 "$IMAGE_SHA"
 ```
 
 Use trusted expected hashes at the release gate. Require both commands to
 succeed and match the fresh receipt. The verifier requires `--receipt` and
-the signed count of expected checks. Results must cover every check in order.
+the signed count of expected checks. It rejects duplicate keys and unknown
+schemas. Set `--max-age` in seconds to limit time since completion (shown
+above with a 15-minute window). Results must cover every check in order.
 Use the matching verifier from the original commit for older demonstration
 statements without that count. Completed checks produce an in-toto
 Statement v1 with a SuperagentOS predicate. A detached OpenSSH signature

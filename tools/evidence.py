@@ -12,6 +12,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 
 DOMAIN = "superagentos.qa.v1"
 PREDICATE = "https://superagentic.ai/superagentos/qa/v1"
@@ -40,14 +41,21 @@ def sign(record, path, key):
     signature = subprocess.run(["ssh-keygen", "-q", "-Y", "sign", "-f", key, "-n", DOMAIN],
                                input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                check=True, timeout=15, env={"PATH": os.environ["PATH"]}).stdout
-    for filename, content in [(path, data), (str(path) + ".sig", signature)]:
+    for filename, content in [(str(path) + ".sig", signature), (path, data)]:
         with Path(filename).open("xb") as file:
             file.write(content)
             file.flush()
             os.fsync(file.fileno())
 
 
-def verify(path, public, artifact, suite, image, revision=None, *, receipt=None):
+def unique_fields(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("duplicate statement field")
+    return data
+
+
+def verify(path, public, artifact, suite, image, revision=None, *, receipt=None, max_age=None):
     fields = public.read_bytes().strip().split()
     if len(fields) < 2 or fields[0] != b"ssh-ed25519":
         raise ValueError("expected a pinned Ed25519 key")
@@ -58,9 +66,16 @@ def verify(path, public, artifact, suite, image, revision=None, *, receipt=None)
         subprocess.run(["ssh-keygen", "-Y", "verify", "-f", trusted, "-I", "controller",
                         "-n", DOMAIN, "-s", str(path) + ".sig"], input=data, check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
-    doc = json.loads(data)
+    doc = json.loads(data, object_pairs_hook=unique_fields)
     record = doc["predicate"]
-    if (doc["_type"] != STATEMENT or doc["predicateType"] != PREDICATE or
+    now = int(time.time())
+    if (type(record["schema"]) is not int or record["schema"] != 1 or
+            type(record["started"]) is not int or type(record["finished"]) is not int or
+            not 0 < record["started"] <= record["finished"] <= now + 60 or
+            (max_age is not None and (max_age <= 0 or now - record["finished"] > max_age)) or
+            not re.fullmatch("[0-9a-f]{32}", record["id"]) or
+            type(record["check_count"]) is not int or not 1 <= record["check_count"] <= 100 or
+            doc["_type"] != STATEMENT or doc["predicateType"] != PREDICATE or
             doc["subject"] != [{"name": "candidate", "digest": {"sha256": artifact.lower()}}] or
             record["verdict"] != "pass" or record["phase"] != "finished" or
             not record["checks"] or len(record["checks"]) != record["check_count"] or
@@ -82,12 +97,13 @@ def main():
     for name in ("sha256", "suite-sha256", "image-sha256"):
         cli.add_argument("--" + name, required=True)
     cli.add_argument("--revision")
+    cli.add_argument("--max-age", type=int, help="maximum age in seconds for a live release gate")
     cli.add_argument("--receipt", required=True, help="expected fresh controller receipt ID")
     args = cli.parse_args()
     try:
         print(verify(args.statement, args.public_key, args.sha256, args.suite_sha256,
-                     args.image_sha256, args.revision, receipt=args.receipt))
-    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+                     args.image_sha256, args.revision, receipt=args.receipt, max_age=args.max_age))
+    except (OSError, ValueError, TypeError, KeyError, RecursionError, subprocess.SubprocessError):
         sys.exit("release blocked")
 
 

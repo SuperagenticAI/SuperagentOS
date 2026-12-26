@@ -16,6 +16,7 @@ from pathlib import Path
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib/superagentos"))
+    import state
     import execution
     import interfaces
     import request
@@ -39,10 +40,10 @@ def main():
                 "request": request.handle, "context": interfaces.read_context,
                 "mcp": interfaces.mcp, "api": interfaces.api}
     if args.command in handlers:
-        os.umask(0o077)
+        state.caller_umask = os.umask(0o077)
         try:
             result, code = handlers[args.command](args)
-        except (OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error,
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error, OverflowError, RecursionError,
                 subprocess.SubprocessError) as exc:
             result, code = {"error": str(exc)}, 2
         if result is not None:

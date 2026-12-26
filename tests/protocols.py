@@ -30,7 +30,7 @@ def stdio(protocol):
             raise ValueError("wrong ACP version")
         reply(init, protocolVersion=1, agentCapabilities={}, authMethods=[])
     else:
-        reply(init, protocolVersion="2025-06-18", capabilities={"tools": {}},
+        reply(init, protocolVersion="2025-11-25", capabilities={"tools": {}},
               serverInfo={"name": "probe", "version": "1"})
         request("notifications/initialized")
         reply(request("tools/list"), tools=[{"name": "check", "inputSchema": {"type": "object"}}])

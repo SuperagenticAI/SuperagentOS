@@ -8,7 +8,7 @@ guest() {
     "$launcher" ssh small "$@"
 }
 guest bash -ec 'cd /work && cat > interrupted-worker && chmod +x interrupted-worker &&
-    saos workspace create recovery && cat /proc/sys/kernel/random/boot_id > original-boot &&
+    saos workspace create recovery && echo checkpoint > recovery/input && cat /proc/sys/kernel/random/boot_id > original-boot &&
     sync' < tests/interrupted-worker.py
 # Do not sync the guest again. The supervisor owns the artifact durability barrier.
 guest systemd-run --user --unit=interruption --working-directory=/work /usr/local/bin/saos \

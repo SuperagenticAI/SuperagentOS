@@ -24,7 +24,12 @@ def store(db, note):
 def setup(db):
     if db.execute("PRAGMA user_version").fetchone()[0] == 1:
         return
-    db.execute("BEGIN IMMEDIATE")
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        migrate(db)
+
+
+def migrate(db):
     if db.execute("PRAGMA user_version").fetchone()[0] == 1:
         return
     db.execute("CREATE TABLE notes(key TEXT PRIMARY KEY, updated INTEGER, data TEXT)")
@@ -42,6 +47,7 @@ def git_state(directory):
     def git(*args):
         return subprocess.check_output(["git", "-C", directory, *args],
                                        stderr=subprocess.DEVNULL, timeout=20)
+    directory = Path(os.fsdecode(git("rev-parse", "--show-toplevel").rstrip(b"\n")))
     commit = git("rev-parse", "--verify", "HEAD").strip().decode()
     changes = hashlib.sha256()
     # Include the index, unstaged contents and untracked (non-ignored) files.
@@ -60,11 +66,15 @@ def git_state(directory):
     return {"path": str(directory), "commit": commit, "state": changes.hexdigest()}
 
 
-def current(note, *, value=False):
+def current(note, *, value=False, cache=None):
+    if cache is None:
+        cache = {}
     changed = []
     for file, saved in note["sources"].items():
         try:
-            if digest(Path(file)) == saved:
+            if ("file", file) not in cache:
+                cache["file", file] = digest(Path(file))
+            if cache["file", file] == saved:
                 continue
         except (OSError, ValueError):
             pass
@@ -72,7 +82,10 @@ def current(note, *, value=False):
     if "git" in note:
         provenance = note["git"]
         try:
-            matches = git_state(Path(provenance["path"])) == provenance
+            key = ("git", provenance["path"])
+            if key not in cache:
+                cache[key] = git_state(Path(provenance["path"]))
+            matches = cache[key] == provenance
         except (subprocess.SubprocessError, OSError, ValueError):
             matches = False
         if not matches:
@@ -114,12 +127,13 @@ def memory(args):
                                   "WHERE idx MATCH ? ORDER BY rank", (query,))
             else:
                 rows = db.execute("SELECT data FROM notes ORDER BY key")
-            found = []
-            for row in rows:
+            found, cache = [], {}
+            # Release the read cursor before filesystem checks and Git commands.
+            for row in rows.fetchall():
                 item = json.loads(row[0])
                 if args.tag and args.tag not in item.get("tags", []):
                     continue
-                item = current(item)
+                item = current(item, cache=cache)
                 if args.action == "search" and item["stale"]:
                     continue
                 found.append(item)

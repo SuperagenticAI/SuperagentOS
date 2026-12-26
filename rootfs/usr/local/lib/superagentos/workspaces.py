@@ -14,7 +14,7 @@ import tempfile
 import uuid
 from pathlib import Path
 
-from state import digest, name, save, state_dir
+from state import digest, flush_directory, name, save, state_dir
 
 
 def root():
@@ -93,6 +93,35 @@ def changes(before, after):
             "modified": sorted(k for k in before.keys() & after.keys() if before[k] != after[k])}
 
 
+def flush_parents(path):
+    top = root()
+    if not path.is_relative_to(top):
+        raise ValueError("workspace outside work root")
+    while True:
+        flush_directory(path)
+        if path == top:
+            return
+        path = path.parent
+
+
+def flush_tree(tree):
+    # Flush private copies before publishing their names. Symlink entries
+    # are persisted by fsync on the containing directory, never followed.
+    def fail(error):
+        raise error
+
+    for parent, _, files in os.walk(tree, topdown=False, onerror=fail):
+        for filename in files:
+            path = Path(parent, filename)
+            if stat.S_ISREG(path.lstat().st_mode):
+                fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                try:
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+        flush_directory(parent)
+
+
 def copy_tree(source, target):
     if target.exists() or target.is_symlink():
         raise ValueError("destination already exists")
@@ -100,7 +129,10 @@ def copy_tree(source, target):
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         tree = Path(tmp) / "tree"
         subprocess.run(["cp", "-a", "--reflink=auto", "--", source, tree], check=True)
+        flush_tree(tree)
         tree.rename(target)
+        flush_directory(Path(tmp))
+        flush_parents(target.parent)
 
 
 def checkpoint(project, label):
@@ -144,11 +176,21 @@ def fork(project, label, target, overlay=False):
                 (info / "upper").mkdir()
                 (info / "work").mkdir()
                 save(info / "source.json", dict(project=project, label=label))
+                # A reboot loses the mount, so publish its durable inputs
+                # before the task supervisor can commit child records.
+                flush_directory(info / "upper")
+                flush_directory(info / "work")
+                flush_directory(path)
+                flush_parents(info)
                 mount(target)
             except Exception:
                 if not path.is_mount():
                     if path.is_dir() and not any(path.iterdir()):
                         path.rmdir()
+                    # The kernel may leave an empty mode-000 work/work owned
+                    # by root. Remove its entry via our writable parent.
+                    with contextlib.suppress(FileNotFoundError):
+                        (info / "work" / "work").rmdir()
                     shutil.rmtree(info)
                 raise
         return path
@@ -163,9 +205,18 @@ def restore(project, label):
         backup = point(project, saved)
         copy_tree(point(project, label), backup)
         # Swap whole trees on the same filesystem. Leave the old tree as a backup.
-        rename = ctypes.CDLL(None, use_errno=True).renameat2
-        if rename(-100, os.fsencode(backup), -100, os.fsencode(target), 2):
-            raise OSError(ctypes.get_errno(), "could not exchange directories")
+        try:
+            rename = ctypes.CDLL(None, use_errno=True).renameat2
+            rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int,
+                               ctypes.c_char_p, ctypes.c_uint)
+            rename.restype = ctypes.c_int
+            if rename(-100, os.fsencode(backup), -100, os.fsencode(target), 2):
+                raise OSError(ctypes.get_errno(), "could not exchange directories")
+        except (AttributeError, OSError):
+            shutil.rmtree(backup)
+            raise
+        flush_parents(backup.parent)
+        flush_directory(target.parent)
         return saved
 
 
@@ -188,14 +239,16 @@ def handle(args):
     elif args.action == "fork":
         path = fork(project, args.label, args.target, args.overlay)
     elif args.action == "diff":
-        return changes(scan(point(project, args.label)), scan(workspace(project))), 0
+        with lock():
+            return changes(scan(point(project, args.label)), scan(workspace(project))), 0
     elif args.action == "restore":
         if not args.replace:
             raise ValueError("restore requires --replace")
         return {"workspace": project, "backup": restore(project, args.label)}, 0
     elif args.action == "list":
-        snapshots = index() / "snapshots" / name(project)
-        return sorted(p.name for p in snapshots.glob("*") if not p.name.startswith(".")), 0
+        with lock():
+            snapshots = index() / "snapshots" / name(project)
+            return sorted(p.name for p in snapshots.glob("*") if not p.name.startswith(".")), 0
     return {"path": str(path)}, 0
 
 

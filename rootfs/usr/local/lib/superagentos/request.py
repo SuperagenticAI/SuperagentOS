@@ -10,6 +10,8 @@ import sys
 def handle(args):
     if not re.fullmatch(r"[a-z][a-z0-9_-]{0,47}", args.route):
         raise ValueError("invalid broker route")
+    if args.vsock_port is not None and not 1024 <= args.vsock_port <= 2**32-2:
+        raise ValueError("invalid VSOCK port")
     data = sys.stdin.buffer.read(1048577)
     if len(data) > 1048576:
         raise ValueError("broker body exceeds 1 MiB")

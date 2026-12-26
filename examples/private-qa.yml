@@ -34,6 +34,15 @@ jobs:
         run: |
           [[ $SOURCE =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ]]
           [[ $REVISION =~ ^[0-9a-f]{40}$ && $EXPECTED =~ ^[0-9a-f]{64}$ ]]
+          # Count pending reservations in the source status history across
+          # ephemeral runners. Dispatches for this SHA are serialized above.
+          attempts=$(gh api --paginate "repos/$SOURCE/commits/$REVISION/statuses?per_page=100" \
+            --jq '.[] | select(.context=="SuperagentOS/independent-qa" and .state=="pending") | .id' | wc -l)
+          if ((attempts >= 3)); then
+            gh api --silent "repos/$SOURCE/statuses/$REVISION" \
+              -f context=SuperagentOS/independent-qa -f state=error
+            exit 1
+          fi
           gh api --silent "repos/$SOURCE/statuses/$REVISION" \
             -f context=SuperagentOS/independent-qa -f state=pending
   verify:
@@ -43,6 +52,8 @@ jobs:
     outputs:
       verdict: ${{ steps.qa.outputs.verdict }}
     steps:
+      - name: Require a new dispatch and reservation for each attempt
+        run: test "$GITHUB_RUN_ATTEMPT" = 1
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
@@ -89,7 +100,7 @@ jobs:
           python3 -I tools/qa.py --arch amd64 --suite private/suite.json \
             --artifact "$RUNNER_TEMP/program" --sha256 "$EXPECTED" \
             --iso "$RUNNER_TEMP/qa.iso" --iso-sha256 "$ISO_SHA" \
-            --revision "$REVISION" --sign-key "$key" \
+            --topic "$REVISION" --attempts 3 --revision "$REVISION" --sign-key "$key" \
             --evidence "$RUNNER_TEMP/evidence" > "$RUNNER_TEMP/receipt" || rc=$?
           verdict=$(jq -er --arg expected "$EXPECTED" \
             'select(.artifact_sha256 == $expected) | .verdict' "$RUNNER_TEMP/receipt")
@@ -97,7 +108,7 @@ jobs:
             0:pass)
               receipt=$(jq -er '.id' "$RUNNER_TEMP/receipt")
               python3 -I tools/evidence.py "$RUNNER_TEMP/evidence/$receipt.intoto.json" \
-                --public-key private/controller.pub --revision "$REVISION" --receipt "$receipt" \
+                --public-key private/controller.pub --max-age 900 --revision "$REVISION" --receipt "$receipt" \
                 --sha256 "$EXPECTED" --image-sha256 "$ISO_SHA" \
                 --suite-sha256 "$(sha256sum private/suite.json | cut -d' ' -f1)" > /dev/null
               echo "verdict=pass" >> "$GITHUB_OUTPUT" ;;

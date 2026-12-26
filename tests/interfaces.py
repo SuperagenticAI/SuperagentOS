@@ -47,6 +47,13 @@ class API(Case):
                     finally:
                         conn.close()
 
+                for length in (b"Content-Length: 2\r\nContent-Length: 2", b"Content-Length: 5"):
+                    with socket.socket(socket.AF_UNIX) as broken:
+                        broken.settimeout(10)
+                        broken.connect(str(path))
+                        broken.sendall(b"POST /v1/exec HTTP/1.0\r\n"+length+b"\r\n\r\n{}")
+                        broken.shutdown(socket.SHUT_WR)
+                        self.assertIn(b"400", broken.recv(1024).splitlines()[0])
                 card = call("/.well-known/agent-card.json")
                 self.assertEqual(card["name"], "SuperagentOS")
                 self.assertEqual(call("/v1/exec", {"argv": ["echo", "ok"]})["result"]["stdout"], "ok\n")
@@ -58,6 +65,17 @@ class API(Case):
                 self.assertEqual(unknown["error"]["code"], -32601)
             finally:
                 proc.terminate()
+
+    def test_unicode_and_invalid_port(self):
+        file = self.path/"utf8"
+        file.write_text("a🌏b")
+        offset, value = 0, ""
+        while offset is not None:
+            chunk = self.invoke("context","read",file,"--offset",str(offset),"--limit","2")
+            value += chunk["data"]
+            offset = chunk["next_offset"]
+        self.assertEqual(value,"a🌏b")
+        self.assertIn("port",self.invoke("request","model","--vsock-port",str(2**35),code=2)["error"])
 
     def test_context(self):
         file = self.path / "large"
