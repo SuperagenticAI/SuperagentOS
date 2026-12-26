@@ -61,9 +61,14 @@ Expect software emulation to take considerably longer.
 
 ## GitHub Actions
 
-[Build and boot](../.github/workflows/iso.yml) runs on pushes to main, version tags,
-pull requests and manual dispatch. Each architecture has its own runner and
-artifact. Upload requires template identity checks, independent overlays,
+Use `make check` for routine work. [Build and boot](../.github/workflows/iso.yml)
+runs only on manual dispatch. In GitHub Actions, select **Build and boot**,
+then **Run workflow**. Choose `amd64` (default), `arm64` or `both`. For a
+release, verify both architectures at the same commit. If one job fails,
+rerun only the failed job. Pushes, tags and pull requests using this workflow
+do not start a build.
+
+Each architecture has its own runner and artifact. Upload requires template identity checks, independent overlays,
 root growth, two consecutive installer boots, installation, disk-only boot,
 reboot, persistent memory and recursive branch recovery after a forced VM stop. Public QA fixtures
 must accept the correct programs and reject forged output and lost state. Each image is

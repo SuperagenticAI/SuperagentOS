@@ -3,14 +3,15 @@ name: Build and boot
 on:
   workflow_dispatch:
     inputs:
-      amd64_only:
-        description: Run the fast AMD64 release candidate checks only
-        type: boolean
-        default: false
-  pull_request:
-  push:
-    branches: [main]
-    tags: ['v*']
+      architecture:
+        description: Build and boot the selected images
+        required: true
+        type: choice
+        default: amd64
+        options:
+          - amd64
+          - arm64
+          - both
 permissions:
   contents: read
 
@@ -19,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ fromJSON(inputs.amd64_only && '["amd64"]' || '["amd64","arm64"]') }}
+        arch: ${{ fromJSON(inputs.architecture == 'both' && '["amd64","arm64"]' || inputs.architecture == 'arm64' && '["arm64"]' || '["amd64"]') }}
     runs-on: ${{ matrix.arch == 'amd64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 120
     steps:
