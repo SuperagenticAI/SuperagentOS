@@ -10,6 +10,7 @@ import shlex
 import subprocess
 import sys
 import tarfile
+import time
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -21,6 +22,7 @@ sys.path.insert(0, str(LIB))
 import access
 import installers
 import onboarding
+import monty_runner
 import state
 
 operator = unittest.skipIf(os.geteuid() == 0, "setup explicitly requires an unprivileged operator")
@@ -64,8 +66,12 @@ class Onboarding(Case):
         self.assertEqual(invalid.returncode, 2)
         self.assertFalse(self.state.exists() or self.bin.exists() or list(self.work.iterdir()))
 
+    @operator
     def test_interactive_skip_and_back(self):
         self.assertIn("Setup skipped", self.terminal("\n"))
+        retry = self.terminal("none\n\n\n../typo\n\nskip\n")
+        self.assertIn("Check your selection", retry)
+        self.assertIn("Setup skipped", retry)
         output = self.terminal("? codex\n1,3\n\n\nfirst\n\n\nback\n\n\n\n\n\n\n\n")
         self.assertIn("codex-acp", output)
         self.assertIn("[x] OpenAI Codex", output)
@@ -86,7 +92,13 @@ class Onboarding(Case):
         self.assertTrue(self.invoke("ready", "--space", "new")["ready"])
         self.assertEqual(self.invoke("space", "list"), self.invoke("workspace", "list"))
         self.assertIn("saos space status second", self.terminal("none\n\n\nsecond\n\napply\n"))
-        (self.work / "new").chmod(0o500)
+        (self.work / "new").rename(self.work / "removed")
+        self.invoke(*args)
+        self.assertNotEqual(self.invoke("space", "status", "new")["id"], one["id"])
+        (self.work / ".saos/branch-new").mkdir()
+        self.assertIn("mount", self.invoke("provision", "--space", "new", code=2)["error"])
+        (self.work / ".saos/branch-new").rmdir()
+        (self.work / "new").chmod(0o300)
         checks = self.invoke("ready", "--space", "new", code=1)["checks"]
         self.assertIn("unwritable", [c["status"] for c in checks])
 
@@ -100,10 +112,20 @@ test -z "$AMBIENT$GH_TOKEN" && echo scoped""")
         args = ("provision", "--agent", "codex", "--env-file", secret, "--bind", "codex=OPENAI_API_KEY")
         secret.chmod(0o644)
         self.assertIn("private", self.invoke(*args, code=2)["error"])
+        secret.chmod(0o700)
+        self.assertIn("private", self.invoke(*args, code=2)["error"])
         secret.chmod(0o600)
+        self.assertIn("--bind", self.invoke("provision", "--env-file", secret, code=2)["error"])
+        parent = self.path / "alias"
+        parent.symlink_to(self.path)
+        self.assertEqual(access.updates(["codex"], ["codex=OPENAI_API_KEY"], parent / secret.name)
+                         ["codex"]["file"], str(secret))
         link = self.path / "link"
         link.symlink_to(secret)
         self.invoke(*args, "--env-file", link, code=2)
+        self.assertFalse(self.invoke(*args)["packages"][0]["verified"])
+        checks = self.invoke("ready", "--agent", "codex")["checks"]
+        self.assertFalse(next(c for c in checks if c["name"] == "codex")["verified"])
         self.assertNotIn("fake", self.call(*args))
         self.assertFalse(self.state.exists())
         self.assertNotIn("fake", self.call(*args, "--apply"))
@@ -128,6 +150,7 @@ test -z "$AMBIENT$GH_TOKEN" && echo scoped""")
         self.assertEqual(self.invoke("provision", *flags)["space"]["action"], "clone")
         self.invoke("provision", "--repo", "https://github.com/x/y", "--space", "app", code=2)
         self.invoke("provision", "--repo", "owner/repo", code=2)
+        self.invoke("provision", *flags, "--repo", "owner/repo.git", code=2)
         self.invoke("provision", *flags, "--offline-dir", self.path, code=2)
         args = argparse.Namespace(command="ready", github=True, repo="owner/repo", space=None,
                                   agent=[], runtime=[], check_auth=False)
@@ -185,6 +208,25 @@ echo '{"result":"ok","artifacts":["output"]}'""")
         self.env["SAOS_STATE_DIR"] = str(source.parent / ".saos-state")
         self.assertIn("outside", self.invoke("checkpoint", "save", "demo", "nested", code=2)["error"])
 
+    def test_no_space_and_corrupt_receipt(self):
+        args = argparse.Namespace(command="ready", github=False, repo=None, space=None,
+                                  agent=[], runtime=[], check_auth=False)
+        with patch.dict(os.environ, self.env), patch("shutil.disk_usage", return_value=argparse.Namespace(free=0)):
+            result, code = onboarding.readiness(args)
+        self.assertEqual(code, 1)
+        self.assertIn("no-space", [c["status"] for c in result["checks"]])
+        with patch.dict(os.environ, self.env):
+            fake = installers.repository() / "codex-test"
+            (fake / "bin").mkdir(parents=True)
+            binary = fake / "bin/codex"
+            binary.write_text("#!/bin/sh\nexit 0")
+            binary.chmod(0o700)
+            self.bin.mkdir(parents=True)
+            installers.entry("codex").symlink_to(binary)
+            (fake / "installed.json").write_text("[]")
+            report = self.invoke("ready", "--agent", "codex", code=1)
+            self.assertEqual(report["checks"][-1]["status"], "invalid-install")
+
     def test_catalog(self):
         book = installers.catalog()
         self.assertEqual(set(book), {*installers.AGENTS, *installers.RUNTIMES})
@@ -221,31 +263,77 @@ echo '{"result":"ok","artifacts":["output"]}'""")
             with patch.object(installers, "native", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
                 installers.install("claude", book, self.path)
             self.assertFalse(link.exists())
-            self.assertEqual(installers.install("claude", book, self.path)["action"], "installed")
+            with patch("os.fsync", side_effect=OSError("sync failed")), self.assertRaises(OSError):
+                installers.install("claude", book, self.path)
+            self.assertFalse(link.is_symlink())
+            self.assertTrue(installers.install("claude", book, self.path)["verified"])
             target = link.resolve()
             installers.install("claude", book, self.path)
             self.assertEqual(link.resolve(), target)
+            sibling = target.parent / "helper"
+            sibling.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "differs"):
+                installers.plan("claude", book)
+            sibling.unlink()
             target.write_bytes(b"changed")
             with self.assertRaisesRegex(ValueError, "differs"):
                 installers.install("claude", book, self.path)
+
+    def test_invalid_brotli(self):
+        class Broken:
+            class error(Exception):
+                pass
+
+            class Decompressor:
+                def process(self, data):
+                    raise Broken.error("corrupt stream")
+
+        bundle = self.path / "grok.tgz"
+        with tarfile.open(bundle, "w:gz") as tar:
+            item = tarfile.TarInfo("package/bin/grok.br")
+            item.size = 3
+            tar.addfile(item, io.BytesIO(b"bad"))
+        with patch.dict(sys.modules, brotli=Broken), self.assertRaisesRegex(ValueError, "Brotli"):
+            installers.native("grok", bundle, self.path)
+
+    def monty_fixture(self, body):
+        with patch.dict(os.environ, self.env):
+            tool = installers.entry("monty")
+            binary = tool.parent / "monty-test/bin/monty"
+            binary.parent.mkdir(parents=True)
+            binary.write_text("#!/bin/sh\n" + body)
+            binary.chmod(0o700)
+            proof = dict(lock=installers.fingerprint(installers.catalog()["monty"]),
+                         tree_sha256=installers.tree_digest(binary.parent.parent))
+            state.save(binary.parent.parent / "installed.json", proof)
+            tool.symlink_to(binary)
+
+    @operator
+    def test_monty_timeout_cleans_up_children(self):
+        marker = self.path / "orphan"
+        self.monty_fixture(f"""echo ready
+(sleep 0.7; touch {shlex.quote(str(marker))}) &
+wait
+""")
+        with patch.dict(os.environ, self.env), patch.dict(monty_runner.LIMITS, wall_seconds=0.35), \
+                patch("sys.stdin", io.TextIOWrapper(io.BytesIO(b"print(42)"))):
+            receipt, code = monty_runner.handle(None)
+        self.assertEqual(receipt["stdout"], "ready\n")
+        self.assertTrue(receipt["timed_out"])
+        self.assertEqual((code, receipt["exit_code"]), (1, 124))
+        time.sleep(.55)
+        self.assertFalse(marker.exists())
 
     @operator
     def test_monty_no_fallback(self):
         program = "open('escaped', 'w').close()"
         self.invoke("monty", data=program, code=2)
-        with patch.dict(os.environ, self.env):
-            tool = installers.entry("monty")
-            binary = tool.parent / "monty-test/bin/monty"
-            binary.parent.mkdir(parents=True)
-            binary.write_text("""#!/bin/sh
-test -z "$HOME$GH_TOKEN" && grep -q 'NoNewPrivs:.*1' /proc/self/status || exit 8
+        self.monty_fixture("""test -z "$HOME$GH_TOKEN" && grep -q 'NoNewPrivs:.*1' /proc/self/status || exit 8
+test "$(ulimit -n)" = 64 || exit 9
+case "$PWD" in /tmp/saos-monty-*) ;; *) exit 10 ;; esac
 echo unsupported >&2
 exit 7
 """)
-            binary.chmod(0o700)
-            proof = dict(lock=installers.fingerprint(installers.catalog()["monty"]), sha256=state.digest(binary))
-            state.save(binary.parent.parent / "installed.json", proof)
-            tool.symlink_to(binary)
         self.env["GH_TOKEN"] = "unrelated"
         answer = self.invoke("monty", data=program, code=1)
         self.assertEqual(answer["exit_code"], 7)

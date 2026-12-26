@@ -181,4 +181,4 @@ def configure(parser):
     cmd.add_argument("--ttl", type=int, help="seconds")
     cmd.add_argument("--receipt", type=Path, help="track a local QA receipt by digest")
     for action in actions.choices.values():
-        action.add_argument("--space", help="scope the note to an Agent Space")
+        action.add_argument("--space", "--workspace", type=name, help="scope the note to an Agent Space")

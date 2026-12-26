@@ -127,7 +127,7 @@ Workspace deletion leaves its checkpoints intact. A checkpoint stays
 protected while an overlay references it, even offline. Unmount nested
 filesystems first. Deleting a workspace needed by a suspended task prevents
 resume. An active supervisor, command or log reader using the same state
-directory blocks deletion. This lock cannot detect unrelated processes.
+directory blocks deletion, restore and unmount across spaces. This lock cannot detect unrelated processes.
 Log pruning previews completed command directories by receipt age unless
 confirmed. It removes output, receipts and change lists together. Traces,
 notes, task records and saved task artifacts remain. A zero-day cutoff

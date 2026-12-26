@@ -66,6 +66,7 @@ class Welcome(unittest.TestCase):
             self.assertIn("saos space list", banner)
             self.assertIn("saos ready --json", banner)
             self.assertNotIn("Live installer", banner)
+            self.assertNotIn("SuperagentOS", login(TMUX="/tmp/tmux-test,1,1"))
             self.assertIn("\033[38;2;143;57;246m", login(COLORTERM="truecolor"))
             self.assertIn("saos info", login(cols=40))
             self.assertNotIn("██", login(cols=40))

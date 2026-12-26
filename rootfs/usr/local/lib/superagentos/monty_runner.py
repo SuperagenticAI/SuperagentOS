@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Single-use, bounded computations. No host callbacks, mounts or CPython fallback."""
+import contextlib
 import hashlib
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -13,7 +15,7 @@ import installers
 import state
 
 LIMITS = dict(input_bytes=65536, output_bytes_per_stream=65536, heap_bytes=32 * 1024**2,
-              recursion=128, seconds=2, wall_seconds=4, address_space_bytes=1024**3)
+              recursion=128, seconds=2, wall_seconds=4, open_files=64, address_space_bytes=1024**3)
 
 
 def handle(args):
@@ -30,6 +32,7 @@ def handle(args):
     source.decode("utf-8")
     cap = LIMITS["output_bytes_per_stream"]
     command = ["/usr/bin/setpriv", "--no-new-privs", "/usr/bin/prlimit", "--core=0",
+               "--nofile=" + str(LIMITS["open_files"]),
                "--as=" + str(LIMITS["address_space_bytes"]), "--cpu=" + str(LIMITS["seconds"]),
                "--fsize=" + str(cap+1), "--", item["path"], "--max-memory", str(LIMITS["heap_bytes"]),
                "--max-feed-duration", str(LIMITS["seconds"]), "--max-total-sleep", "0",
@@ -41,17 +44,26 @@ def handle(args):
     start = time.monotonic()
     streams = {}
     truncated = timed_out = False
-    with tempfile.TemporaryDirectory(dir=state.state_dir()) as tmp:
+    with tempfile.TemporaryDirectory(dir="/tmp", prefix="saos-monty-") as tmp:
         (Path(tmp) / "program.py").write_bytes(source)
         with tempfile.TemporaryFile(dir=tmp) as out, tempfile.TemporaryFile(dir=tmp) as err:
+            proc = subprocess.Popen(command, cwd=tmp, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+                                    env={"LANG": "C.UTF-8", "RAYON_NUM_THREADS": "1"},
+                                    start_new_session=True)
             try:
-                result = subprocess.run(command, cwd=tmp, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
-                                        env={"LANG": "C.UTF-8", "RAYON_NUM_THREADS": "1"},
-                                        timeout=LIMITS["wall_seconds"])
-                code = result.returncode
-            except subprocess.TimeoutExpired:
-                timed_out = True
-                code = 124
+                # WNOWAIT pins the group leader's PID until all descendants are stopped.
+                deadline = time.monotonic() + LIMITS["wall_seconds"]
+                while not os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT):
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        timed_out = True
+                        break
+                    time.sleep(min(0.01, remaining))
+            finally:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+            code = 124 if timed_out else proc.returncode
             for key, stream in (("stdout", out), ("stderr", err)):
                 stream.seek(0)
                 data = stream.read(cap + 1)

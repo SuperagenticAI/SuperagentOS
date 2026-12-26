@@ -35,6 +35,47 @@ class Case(unittest.TestCase):
 
 
 class Primitives(Case):
+    def test_restore_and_unmount_exclude_live_work(self):
+        self.invoke("space", "create", "busy")
+        self.invoke("checkpoint", "save", "busy", "base")
+        project = self.path / "busy"
+        # Use a barrier so the writer holds the shared usage lock throughout both requests.
+        script = "touch started; while ! test -e release; do sleep .05; done; echo saved > result"
+        with subprocess.Popen([CLI, "exec", "--space", "busy", "--timeout", "30", "--", "sh", "-c", script],
+                              cwd=self.path, env=self.env, stdout=subprocess.PIPE) as worker:
+            try:
+                deadline = time.monotonic() + 10
+                while not (project / "started").exists() and time.monotonic() < deadline:
+                    time.sleep(.02)
+                self.assertTrue((project / "started").exists())
+                for command in (("checkpoint", "restore", "busy", "base", "--replace"),
+                                ("space", "unmount", "busy")):
+                    self.assertIn("active work", self.invoke(*command, code=2)["error"])
+            finally:
+                (project / "release").touch()
+                worker.communicate(timeout=35)
+        self.assertEqual(worker.returncode, 0)
+        self.assertEqual((project / "result").read_text().strip(), "saved")
+        self.invoke("checkpoint", "restore", "busy", "base", "--replace")
+
+    def test_reused_name_and_hidden_checkpoints(self):
+        self.invoke("space", "create", "source")
+        self.invoke("checkpoint", "save", "source", "base")
+        snapshots = self.path / ".saos/snapshots/source"
+        (snapshots / ".tmp-interrupted").mkdir()
+        self.assertEqual(self.invoke("checkpoint", "list", "source"), ["base"])
+        self.assertEqual(self.invoke("space", "status", "source")["checkpoints"], ["base"])
+        self.invoke("space", "create", "lost")
+        for i, command in enumerate([("space", "create", "lost"),
+                                     ("checkpoint", "fork", "source", "base", "lost")]):
+            self.invoke("memory", "put", "old", "--space", "lost", data="history")
+            old = self.invoke("space", "status", "lost")
+            (self.path / "lost").rename(self.path / ("removed-" + str(i)))
+            self.invoke(*command)
+            new = self.invoke("space", "status", "lost")
+            self.assertNotEqual(old["id"], new["id"])
+            self.assertEqual(new["memory"], [])
+
     def test_maintenance_protects_references(self):
         self.invoke("workspace","create","app")
         self.invoke("checkpoint","save","app","base")
@@ -135,7 +176,7 @@ class Primitives(Case):
             import workspaces
         finally:
             sys.path.pop(0)
-        with patch.dict(os.environ, SAOS_WORK_ROOT=str(self.path)):
+        with patch.dict(os.environ, SAOS_WORK_ROOT=str(self.path), SAOS_STATE_DIR=str(self.state)):
             project = self.path/"proj"
             project.mkdir()
             (project/"a").write_text("done")

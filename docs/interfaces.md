@@ -15,14 +15,18 @@ containing a JSON envelope with the command status and result.
 
 | Tool | Required | Optional |
 | --- | --- | --- |
-| `saos_exec` | `argv` string array | `workspace`, `inline`, `timeout`, `track` |
+| `saos_exec` | `argv` string array | `space`, `inline`, `timeout`, `track` |
 | `saos_output` | `run` | `stream`, `offset`, `limit` |
 | `saos_context` | `path` | `offset`, `limit` |
-| `saos_search` | `query` | `tag` |
+| `saos_search` | `query` | `tag`, `space` |
 
 ```sh
 saos-probe mcp -- saos mcp serve
 ```
+
+Use `space` to run in a named Agent Space or search its notes. Omitting
+the selector searches unscoped notes. The legacy `workspace` spelling
+also works on all three transports. Supply only one selector per call.
 
 The external harness selects one of the tools. A shell snippet only runs if
 the caller explicitly invokes a shell. No network daemon starts at boot.

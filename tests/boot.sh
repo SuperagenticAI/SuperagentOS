@@ -155,6 +155,17 @@ Description: Offline persistence probe
 PKG
 echo installed > "$state/pkg/usr/share/saos-test/result"
 dpkg-deb --root-owner-group --build "$state/pkg" "$state/www/test.deb"
+# Both GitHub architecture jobs test the pinned Monty runtime after installation.
+monty_smoke=${MONTY_SMOKE:-${GITHUB_ACTIONS:-false}}
+if [[ $monty_smoke == true ]]; then
+    PYTHONPATH=rootfs/usr/local/lib/superagentos python3 - "$arch" "$state/www" <<'WHEELS'
+import sys
+from pathlib import Path
+import installers
+for wheel in installers.catalog()["monty"][sys.argv[1]]:
+    installers.fetch(wheel, Path(sys.argv[2]), None)
+WHEELS
+fi
 if [[ -n ${CODEX_ARCHIVE:-} ]]; then cp "$CODEX_ARCHIVE" "$state/www/codex.tgz"; fi
 if [[ -n ${CLIENTS_ARCHIVE:-} ]]; then cp "$CLIENTS_ARCHIVE" "$state/www/clients.tar.zst"; fi
 python3 -u -m http.server 0 --bind 127.0.0.1 --directory "$state/www" > "$logs/http.log" 2>&1 &
@@ -222,6 +233,9 @@ echo 'PASS installed MCP, HTTP, local A2A and large-file context'
 if [[ -n ${CODEX_ARCHIVE:-} ]]; then
     guest "cat > /work/agent.py" < tests/agent.py
     guest "bash -seuo pipefail -- $url $arch" < tests/codex.sh
+fi
+if [[ $monty_smoke == true ]]; then
+    guest "bash -seuo pipefail -- $url $arch" < tests/monty.sh
 fi
 echo 'Rebooting installed system'
 guest 'sudo -n systemctl reboot' || [[ $? == 255 ]]

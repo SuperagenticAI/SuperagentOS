@@ -85,6 +85,12 @@ def verify(image, scratch):
     files = tree(root)
     check(files.get("/etc/superagentos/first-boot") == ("100600", "0", "0"),
           "missing or insecure first-boot marker")
+    version = "/etc/superagentos/version"
+    check(files.get(version) == ("100644", "0", "0") and
+          run("debugfs", "-R", "cat " + version, root) == Path("VERSION").read_bytes(),
+          "invalid QCOW2 version file")
+    for program in ("bin/saos", "bin/saos-probe", "sbin/sa-install", "lib/superagentos/enroll"):
+        check(files.get("/usr/local/" + program) == ("100755", "0", "0"), f"unsafe {program}")
     for source in Path("build/overlay.list").read_text().splitlines():
         program = source.removeprefix("rootfs/")
         if program.startswith("etc/"):

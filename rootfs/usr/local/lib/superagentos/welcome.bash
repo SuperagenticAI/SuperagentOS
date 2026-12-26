@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # SPDX-License-Identifier: Apache-2.0
 # Sourced at the end of the agent's .bashrc. Keep command channels silent.
-[[ $- == *i* && -t 0 && -t 1 && -n ${SSH_TTY:-} && ! -e ~/.hushlogin ]] || return 0
+[[ $- == *i* && -t 0 && -t 1 && -n ${SSH_TTY:-} && -z ${TMUX:-} && ! -e ~/.hushlogin ]] || return 0
 shopt -q login_shell || return 0
 
 _saos_welcome() {

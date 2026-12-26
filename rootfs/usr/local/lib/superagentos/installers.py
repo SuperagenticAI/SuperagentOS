@@ -50,6 +50,37 @@ def executable(tool):
         return shutil.which(tool, path="/usr/local/bin:/usr/bin:/bin")
 
 
+def tree_digest(target, *, sync=False):
+    """Cover every payload path, mode, link target and file, including vendor helpers."""
+    digest = hashlib.sha256()
+
+    def walk(directory):
+        for path in sorted(directory.iterdir()):
+            if path == target / "installed.json":
+                continue
+            mode = path.lstat().st_mode
+            if stat.S_ISLNK(mode):
+                value = os.readlink(path)
+            elif stat.S_ISDIR(mode):
+                walk(path)
+                value = None
+            elif stat.S_ISREG(mode):
+                fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                with os.fdopen(fd, "rb") as f:
+                    value = hashlib.file_digest(f, "sha256").hexdigest()
+                    if sync:
+                        os.fsync(f.fileno())
+            else:
+                raise ValueError("unexpected special file in installed package")
+            entry = [str(path.relative_to(target)), mode, value]
+            digest.update(json.dumps(entry).encode() + b"\n")
+        if sync:
+            state.flush_directory(directory)
+
+    walk(target)
+    return digest.hexdigest()
+
+
 def plan(tool, book):
     spec = book[tool]
     files = spec.get(ARCH)
@@ -60,18 +91,22 @@ def plan(tool, book):
     if current:
         action = "use-existing"
         path = Path(current).resolve()
-        if path.is_relative_to(repository().resolve()) and path.parent.name == "bin":
-            receipt = path.parent.parent / "installed.json"
-            proof = json.loads(receipt.read_bytes()) if receipt.is_file() else {}
-            if (path.name != tool or proof.get("lock") != fingerprint(spec)
-                    or proof.get("sha256") != state.digest(path)):
+        if path.is_relative_to(repository().resolve()):
+            target = path.parent.parent
+            receipt = target / "installed.json"
+            if (target.parent != repository().resolve() or path != target / "bin" / tool
+                    or receipt.is_symlink() or not receipt.is_file()):
+                raise ValueError(f"invalid managed installation of {tool}")
+            proof = json.loads(receipt.read_bytes())
+            if (not isinstance(proof, dict) or proof.get("lock") != fingerprint(spec)
+                    or proof.get("tree_sha256") != tree_digest(target)):
                 raise ValueError(f"{tool} installation differs from the lock, review it before replacing")
             action = "installed"
         elif tool == "monty":
             raise ValueError("unmanaged Monty executable")
     elif os.path.lexists(entry(tool)):
         raise ValueError(f"existing {tool} path is not executable")
-    return dict(tool=tool, action=action, path=current or str(entry(tool)), arch=ARCH,
+    return dict(tool=tool, action=action, verified=action == "installed", path=current or str(entry(tool)), arch=ARCH,
                 pinned_version=spec["version"], source=files[0]["url"], files=len(files),
                 download_bytes=sum(f["size"] for f in files) if not current else 0,
                 lock=fingerprint(spec))
@@ -129,11 +164,14 @@ def native(tool, archive, target):
             with bundle.extractfile(item) as source, path.open("xb") as output:
                 if tool == "grok" and path == binary:
                     import brotli
-                    decoder = brotli.Decompressor()
-                    while chunk := source.read(65536):
-                        output.write(decoder.process(chunk))
-                    if not decoder.is_finished():
-                        raise ValueError("incomplete Grok binary")
+                    try:
+                        decoder = brotli.Decompressor()
+                        while chunk := source.read(65536):
+                            output.write(decoder.process(chunk))
+                        if not decoder.is_finished():
+                            raise ValueError("incomplete Grok binary")
+                    except brotli.error:
+                        raise ValueError("invalid Grok Brotli stream") from None
                 else:
                     shutil.copyfileobj(source, output)
             path.chmod(0o700 if path == binary or item.mode & 0o111 else 0o600)
@@ -184,11 +222,17 @@ def install(tool, book, offline=None):
             binary = target / "bin" / tool
             if not binary.is_file() or not os.access(binary, os.X_OK):
                 raise ValueError("missing installed executable")
-            state.save(target / "installed.json", dict(lock=item["lock"], sha256=state.digest(binary)))
+            proof = dict(lock=item["lock"], tree_sha256=tree_digest(target, sync=True))
+            state.save(target / "installed.json", proof)
+            # Persist the target and newly created parent directories before publishing.
             link.parent.mkdir(parents=True, exist_ok=True)
+            for parent in (root, *root.parents):
+                state.flush_directory(parent)
+                if parent == Path.home():
+                    break
             link.symlink_to(binary)
         finally:
             if not link.is_symlink() or link.resolve() != target / "bin" / tool:
                 shutil.rmtree(target, ignore_errors=True)
         state.flush_directory(link.parent)
-        return dict(item, action="installed")
+        return dict(item, action="installed", verified=True)

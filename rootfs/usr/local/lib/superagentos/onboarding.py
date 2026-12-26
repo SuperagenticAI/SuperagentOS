@@ -26,8 +26,8 @@ def discover(query):
 
 
 def check_repo(repo):
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}", repo):
-        raise ValueError("expected a GitHub OWNER/REPO")
+    if repo.lower().endswith(".git") or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}", repo):
+        raise ValueError("expected a GitHub OWNER/REPO without a .git suffix")
 
 
 def project(space, repo):
@@ -36,6 +36,8 @@ def project(space, repo):
     if not space:
         return None
     directory = workspaces.slot(space)
+    if workspaces.branch(space).exists() and not directory.is_mount():
+        raise ValueError("mount the space before provisioning")
     if directory.exists() and not directory.is_dir():
         raise ValueError("space path is not a directory")
     action = "use" if directory.is_dir() else "create"
@@ -60,7 +62,9 @@ def prepare(args):
         tools.append("gh")
     book = installers.catalog()
     items = [installers.plan(tool, book) for tool in tools if tool != "gh"]
-    updates = access.updates(tools, args.bind, args.env_file)
+    if args.command == "provision" and args.env_file is not None and not args.bind:
+        raise ValueError("--env-file requires --bind CLIENT=VARIABLE")
+    updates = access.updates(tools, args.bind, args.env_file or access.DEFAULT_FILE)
     refs = access.merged(updates) if tools else {}
     # Report variable names only. Never place values or file contents in plans.
     choices = {t: refs.get(t, {}).get("key", "login") for t in tools if t in access.CLIENTS}
@@ -87,17 +91,18 @@ def apply(plan, updates, book, offline):
             target = workspaces.slot(space["name"])
             if project(space["name"], space["repository"]) != space:
                 raise ValueError("space changed since preview, run setup again")
-            if workspaces.branch(space["name"]).exists() and not target.is_mount():
-                raise ValueError("mount the space before provisioning")
             if space["action"] == "clone":
                 refs = access.merged(updates)
                 with tempfile.TemporaryDirectory(dir=workspaces.index()) as tmp:
                     clone = Path(tmp) / "checkout"
                     if not access.github(["repo", "clone", space["repository"], clone], refs, timeout=180):
                         raise ValueError("GitHub clone failed, check gh auth status and repository access")
+                    if not target.exists():
+                        workspaces.retire_identity(space["name"])
                     clone.rename(target)
+                    workspaces.flush_directory(target.parent)
             elif space["action"] == "create":
-                target.mkdir(mode=0o700)
+                workspaces.create(space["name"])
         workspaces.identity(space["name"])
     access.persist(updates)
     return dict(plan, packages=results, applied=True)
@@ -146,6 +151,8 @@ def choose_agents(previous):
 
 
 def wizard(args):
+    if os.geteuid() == 0:
+        raise ValueError("run setup as agent, without sudo")
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         raise ValueError("setup requires a terminal, use saos provision for automation")
     if LIVE.is_file():
@@ -155,34 +162,38 @@ def wizard(args):
     path = None
     selected = {}
     while True:
-        args.agent = choose_agents(args.agent)
-        if args.agent is None:
-            return {"skipped": True}
-        args.runtime = [tool for tool in installers.RUNTIMES
-                        if yes(f"Install optional {tool}?", tool in args.runtime)]
-        args.space = field("Agent Space name (optional)", args.space)
-        args.github = yes("Use GitHub CLI?", args.github)
-        args.repo = field("Clone OWNER/REPO (optional)", args.repo) if args.github and args.space else None
-        clients = args.agent + (["gh"] if args.github else [])
-        args.bind = []
-        if any(c in access.KEYS for c in clients):
-            print("Keep current login settings or map a private .env file.")
-            print("Root can read local secrets. Enter a path only.")
-            path = field("Credentials file (optional)", path)
-            if path:
-                args.env_file = Path(path).expanduser()
-                names = access.read_env(args.env_file)
-                for tool in clients:
-                    for key in access.KEYS.get(tool, ()):
-                        if names.get(key) and yes(f"Map {key} to {tool}?", selected.get(tool) == key):
-                            args.bind.append(f"{tool}={key}")
-                            break
-        selected = dict(b.split("=") for b in args.bind)
-        refs = access.references() if clients else {}
-        for tool in clients:
-            if tool not in selected and tool in refs and yes(f"Reset {tool} to vendor login?"):
-                args.bind.append(tool + "=login")
-        plan, updates, book = prepare(args)
+        try:
+            args.agent = choose_agents(args.agent)
+            if args.agent is None:
+                return {"skipped": True}
+            args.runtime = [tool for tool in installers.RUNTIMES
+                            if yes(f"Install optional {tool}?", tool in args.runtime)]
+            args.space = field("Agent Space name (optional)", args.space)
+            args.github = yes("Use GitHub CLI?", args.github)
+            args.repo = field("Clone OWNER/REPO (optional)", args.repo) if args.github and args.space else None
+            clients = args.agent + (["gh"] if args.github else [])
+            args.bind = []
+            if any(c in access.KEYS for c in clients):
+                print("Keep current login settings or map a private .env file.")
+                print("Root can read local secrets. Enter a path only.")
+                path = field("Credentials file (optional)", path)
+                if path:
+                    args.env_file = Path(path).expanduser()
+                    names = access.read_env(args.env_file)
+                    for tool in clients:
+                        for key in access.KEYS.get(tool, ()):
+                            if names.get(key) and yes(f"Map {key} to {tool}?", selected.get(tool) == key):
+                                args.bind.append(f"{tool}={key}")
+                                break
+            selected = dict(b.split("=") for b in args.bind)
+            refs = access.references() if clients else {}
+            for tool in clients:
+                if tool not in selected and tool in refs and yes(f"Reset {tool} to vendor login?"):
+                    args.bind.append(tool + "=login")
+            plan, updates, book = prepare(args)
+        except (OSError, ValueError) as exc:
+            print(f"  Check your selection: {exc}")
+            continue
         print("\n  Review • Package plan")
         for item in plan["packages"]:
             version = "external, unverified" if item["action"] == "use-existing" else item["pinned_version"]
@@ -199,7 +210,12 @@ def wizard(args):
             continue
         if answer != "apply":
             return {"skipped": True}
-        result = apply(plan, updates, book, args.offline_dir)
+        try:
+            result = apply(plan, updates, book, args.offline_dir)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            print(f"  Setup incomplete: {exc}")
+            print("  Check your choices and retry or type skip to leave.")
+            continue
         print("\n  saos space list    •    saos doctor    •    saos ready --json")
         if args.space:
             print(f"  saos space status {args.space}    •    cd {plan['space']['path']}")
@@ -264,7 +280,7 @@ def configure(commands):
     selection(provision)
     install_options(provision)
     provision.add_argument("--bind", action="append", default=[], metavar="CLIENT=VARIABLE")
-    provision.add_argument("--env-file", type=Path, default=access.DEFAULT_FILE)
+    provision.add_argument("--env-file", type=Path)
     for group, choices in (("agent", installers.AGENTS), ("runtime", installers.RUNTIMES)):
         actions = commands.add_parser(group, help="manage optional " + group + "s").add_subparsers(
             dest="action", required=True)
@@ -312,8 +328,9 @@ def readiness(args):
     try:
         path = workspaces.workspace(args.space) if args.space else workspaces.root()
         free = shutil.disk_usage(path).free
-        writable = os.access(path, os.W_OK | os.X_OK)
-        check("space", "ok" if writable and free else "unwritable", path=str(path), free_bytes=free)
+        accessible = os.access(path, os.R_OK | os.W_OK | os.X_OK)
+        status = "no-space" if not free else ("ok" if accessible else "unwritable")
+        check("space", status, path=str(path), free_bytes=free)
     except (ValueError, OSError) as exc:
         check("space", "unavailable", detail=str(exc))
     clients = list(dict.fromkeys(args.agent))
@@ -327,13 +344,13 @@ def readiness(args):
     book = installers.catalog()
     for tool in clients + list(dict.fromkeys(args.runtime)):
         try:
-            if tool != "gh":
-                installers.plan(tool, book)
+            package = installers.plan(tool, book) if tool != "gh" else None
             path = installers.executable(tool)
-        except (OSError, ValueError):
-            check(tool, "invalid-install")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            check(tool, "invalid-install", verified=False)
             continue
-        check(tool, "ok" if path else "missing")
+        details = {"verified": package["verified"], "source": package["action"]} if package else {}
+        check(tool, "ok" if path else "missing", **details)
         if not path or tool not in clients:
             continue
         if tool in refs:

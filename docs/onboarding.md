@@ -85,11 +85,17 @@ four wheels for the current CPU. Missing or altered files stop the install.
 Offline mode refuses a new repository clone.
 
 Clients and uv are linked under `~/.local/bin`. Managed files and receipts
-live under `~/.local/share/superagentos/tools`. A managed executable that
-differs from its receipt or lock requires manual review. Existing external
-clients in `~/.local/bin`, `/usr/local/bin` or the system path are reused as
-`use-existing` without version or integrity claims. Audit them before use.
-Vendor updates and changes by the operator can alter local software.
+live under `~/.local/share/superagentos/tools`. The launcher and readiness
+checks compare the full installed tree against its local receipt, including
+library files, helpers, permissions and symlink targets. A mismatch or a
+receipt from a development build that covered only the executable requires
+manual review and a fresh install. The receipt can detect local changes.
+Anyone controlling the guest can replace both the payload and the receipt.
+
+External clients in `~/.local/bin`, `/usr/local/bin` or the system path are
+reused as `use-existing`. Plans and readiness checks mark them
+`verified: false`. An executable can satisfy an availability check even
+when its contents have no verified provenance. Audit these tools before use.
 
 ## Choose access
 
@@ -115,7 +121,7 @@ saos agent run claude -- --help
 saos provision --agent claude --bind claude=login --apply
 ```
 
-Select one variable per client. Codex supports `CODEX_API_KEY` for exec
+An explicit `--env-file` requires `--bind`. Select one variable per client. Codex supports `CODEX_API_KEY` for exec
 and forwarding `OPENAI_API_KEY` for configurations that use it. Claude Code
 uses `ANTHROPIC_API_KEY`. SuperQode accepts `OPENAI_API_KEY`,
 `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` or `XAI_API_KEY`. GitHub CLI accepts
@@ -142,7 +148,7 @@ saos provision --space demo-repo --repo OWNER/REPO --apply
 cd /work/demo-repo
 ```
 
-Request a repository explicitly. A matching Git origin is reused without
+Use `OWNER/REPO` without a `.git` suffix. A matching Git origin is reused without
 pulling or resetting files. A different origin or unrelated nonempty
 directory stops provisioning. Choose a different space to keep both.
 No signing keys, global Git identity or credentials are written by setup.
@@ -156,7 +162,8 @@ saos doctor --agent codex --check-auth
 saos ready --github --check-auth --json
 ```
 
-The default checks require Bash, Python, Git and writable project storage.
+The default checks require Bash, Python, Git and readable, searchable,
+writable project storage. A full filesystem reports `no-space` separately.
 GitHub CLI and tmux are informational by default. Specify agents, runtimes,
 a space or GitHub as needed. Use `--check-auth` for explicit status probes.
 `--repo` requests a GitHub sign-in and repository visibility check. These
@@ -182,7 +189,9 @@ starts a fresh process with a minimal environment, no host mounts, no host
 callbacks, no inherited input and Linux `no_new_privs`. The limits are 64 KiB
 of source, 32 MiB of interpreter heap, 128 recursion levels, no sleep budget,
 two CPU seconds, four wall seconds, 1 GiB of process address space and
-64 KiB per output stream. Unsupported code, timeouts and overflows fail.
+64 KiB per output stream. The runtime works in a private directory under
+`/tmp` with a 64-descriptor limit. On exit or timeout the launcher stops
+the process group. Unsupported code, timeouts and overflows fail.
 **There is no automatic retry under CPython.**
 
 The JSON result includes bounded stdout and stderr. The trace records the

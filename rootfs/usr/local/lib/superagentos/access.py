@@ -25,7 +25,7 @@ def read_env(path):
     with os.fdopen(fd, "rb") as f:
         info = os.fstat(fd)
         if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
-                or info.st_mode & 0o077 or info.st_nlink != 1):
+                or info.st_mode & 0o177 or info.st_nlink != 1):
             raise ValueError("expected a private, operator-owned regular file (chmod 600)")
         data = f.read(65537)
     if len(data) > 65536 or b"\x00" in data:
@@ -64,7 +64,9 @@ def updates(selections, bindings, path):
         if key == "login":
             changes[tool] = None
         else:
-            file = path.expanduser().absolute()
+            supplied = path.expanduser()
+            # Resolve parent aliases once. Keep O_NOFOLLOW effective on the final component.
+            file = supplied.parent.resolve(strict=True) / supplied.name
             if not read_env(file).get(key):
                 raise ValueError(f"missing or empty {key}")
             changes[tool] = dict(file=str(file), key=key)

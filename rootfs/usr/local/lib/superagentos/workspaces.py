@@ -55,6 +55,26 @@ def workspace(project):
     return path
 
 
+def retire_identity(project):
+    """Called under lock before deleting a space or publishing a new name."""
+    saved = index() / "identities" / name(project)
+    try:
+        saved.unlink()
+    except FileNotFoundError:
+        return
+    flush_directory(saved.parent)
+
+
+def create(project):
+    """Create under lock. A preexisting directory must keep its identity."""
+    path = slot(project)
+    if path.exists() or branch(project).exists():
+        raise ValueError("destination exists")
+    retire_identity(project)
+    path.mkdir(mode=0o700)
+    flush_directory(path.parent)
+
+
 def identity(project, *, resume=False):
     """Keep the ID outside the tree exchanged during restore. Index old spaces lazily."""
     with lock():
@@ -70,7 +90,7 @@ def identity(project, *, resume=False):
             return identifier(json.loads(path.read_bytes()))
         value = uuid.uuid4().hex
         save(path, value)
-        flush_directory(index())
+        flush_parents(index())
         return value
 
 
@@ -96,7 +116,7 @@ def status(project):
     if overlay and not info["mounted"]:
         return dict(info, available=False)
     sid = identity(project)
-    info.update(id=sid, available=True, writable=os.access(path, os.W_OK | os.X_OK),
+    info.update(id=sid, available=True, writable=os.access(path, os.R_OK | os.W_OK | os.X_OK),
                 memory=[], tasks=[], commands=[])
     recent = storage() / "recent" / (sid + ".json")
     if recent.exists():
@@ -200,7 +220,7 @@ def copy_tree(source, target):
     if target.exists() or target.is_symlink():
         raise ValueError("destination already exists")
     target.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".tmp-") as tmp:
         tree = Path(tmp) / "tree"
         subprocess.run(["cp", "-a", "--reflink=auto", "--", source, tree], check=True)
         flush_tree(tree)
@@ -241,6 +261,7 @@ def fork(project, label, target, overlay=False):
         info = branch(target)
         if info.exists() or path.exists():
             raise ValueError("destination exists")
+        retire_identity(target)
         if not overlay:
             copy_tree(src, path)
         else:
@@ -271,7 +292,7 @@ def fork(project, label, target, overlay=False):
 
 
 def restore(project, label):
-    with lock():
+    with usage(exclusive=True), lock():
         target = workspace(project)
         if target.is_mount() or branch(project).exists():
             raise ValueError("restore into a normal workspace, or fork a new branch")
@@ -350,12 +371,8 @@ def delete(args):
                     subprocess.run(["sudo", "-n", "rm", "-rf", "--one-file-system",
                                     "--", retired], check=True)
                 flush_directory(info.parent)
+            retire_identity(project)
         shutil.rmtree(path)
-        if args.command != "checkpoint":
-            saved_id = index() / "identities" / project
-            if saved_id.exists():
-                saved_id.unlink()
-                flush_directory(saved_id.parent)
         flush_directory(path.parent)
     return {"deleted": str(path)}, 0
 
@@ -375,12 +392,12 @@ def handle(args):
     path = slot(project)
     if args.action == "create":
         with lock():
-            path.mkdir(mode=0o700)
+            create(project)
     elif args.action == "mount":
         with lock():
             mount(project)
     elif args.action == "unmount":
-        with lock():
+        with usage(exclusive=True), lock():
             if not branch(project).is_dir() or not path.is_mount():
                 raise ValueError("expected a mounted branch")
             subprocess.run(["sudo", "-n", "umount", "--", path], check=True)

@@ -23,7 +23,7 @@ qa-smoke:
 service-smoke:
 	bash tests/service-boot.sh
 check:
-	@for f in build/*.sh tests/*.sh rootfs/usr/local/lib/superagentos/enroll rootfs/usr/local/lib/superagentos/seed.sh; do bash -n "$$f" || exit 1; done
+	@for f in build/*.sh tests/*.sh rootfs/usr/local/lib/superagentos/enroll rootfs/usr/local/lib/superagentos/seed.sh rootfs/usr/local/lib/superagentos/welcome.bash; do bash -n "$$f" || exit 1; done
 	bash tests/seed-discovery.sh
 	python3 tests/check.py -v
 	python3 tests/experience.py -v
