@@ -1,21 +1,45 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Run before sshd. Only live media can enroll from removable storage.
+# An installed disk can accept removable enrollment exactly once, and only
+# when provisioned as an uninitialized VM template by the image builder.
 set -euo pipefail
 umask 077
 key=/etc/superagentos/authorized_keys
+marker=/etc/superagentos/first-boot
+host=/etc/ssh/ssh_host_ed25519_key
+if [[ -e $marker ]]; then
+    # Consume before reading any seed. Missing/invalid media burns this
+    # overlay's enrollment opportunity. Never reopen on loss of a key.
+    rm -- "$marker"
+    sync -f /etc/superagentos
+    [[ ! -e $key && ! -e $host && ! -e $host.pub ]]
+    systemd-detect-virt --vm --quiet
+    [[ $(findmnt -no SOURCE /) == /dev/vda2 ]]
+    [[ $(lsblk -dnro SERIAL /dev/vda) == SAOS-INSTANCE ]]
+    # growpart reports 1/NOCHANGE for an overlay at base size.
+    rc=0
+    result=$(LC_ALL=C growpart /dev/vda 2 2>&1) || rc=$?
+    echo "$result"
+    if ((rc != 0)) && [[ $rc != 1 || $result != *NOCHANGE:* ]]; then exit 1; fi
+    resize2fs /dev/vda2
+elif [[ ! -s $key ]] && { ! grep -qw 'boot=live' /proc/cmdline || [[ ! -f /run/live/medium/live/SuperagentOS ]]; }; then
+    echo 'No operator key. Enrollment is closed on this installed disk.' >&2
+    exit 1
+fi
+
 if [[ ! -s $key ]]; then
-    grep -qw 'boot=live' /proc/cmdline || {
-        echo 'Installed system lacks an operator key. Boot trusted recovery media.' >&2
-        exit 1
-    }
-    echo 'SuperagentOS live. Waiting for SAOS_SEED containing agent.pub.'
-    seed=/dev/disk/by-label/SAOS_SEED
+    echo 'Waiting for removable SAOS_SEED media containing agent.pub.'
     for _ in {1..60}; do
-        [[ -b $seed ]] && break
+        udevadm settle --timeout=10
+        mapfile -t seeds < <(lsblk -nrpo PATH,LABEL | awk '$2=="SAOS_SEED" {print $1}')
+        if ((${#seeds[@]})); then break; fi
         sleep 1
     done
-    [[ -b $seed ]] || { echo 'Missing SAOS_SEED. SSH remains closed.' >&2; exit 1; }
+    [[ ${#seeds[@]} == 1 ]] || { echo 'Missing or ambiguous SAOS_SEED.' >&2; exit 1; }
+    seed=${seeds[0]}
+    [[ -b $seed && $(lsblk -dnro RM "$seed") == 1 ]] || {
+        echo 'Refusing a non-removable seed.' >&2; exit 1
+    }
     dir=$(mktemp -d /run/enroll.XXXXXXXX)
     cleanup() {
         if mountpoint -q "$dir"; then umount "$dir"; fi
@@ -26,15 +50,22 @@ if [[ ! -s $key ]]; then
     mount -t iso9660,vfat -o ro,nosuid,nodev,noexec "$seed" "$dir"
     [[ -f "$dir/agent.pub" && ! -L "$dir/agent.pub" ]]
     [[ $(stat -c %s "$dir/agent.pub") -le 4096 ]]
-    # Do not import comments, SSH options, extra keys or other seed files.
-    awk 'NR != 1 || $1 != "ssh-ed25519" || NF < 2 { exit 1 }
-         { print $1, $2 } END { if (NR != 1) exit 1 }' "$dir/agent.pub" > "$key.new"
+    # Strip a comment, CRLF and blank lines. Reject options or multiple keys.
+    awk '{sub(/\r$/, "")} NF == 0 {next}
+         $1 != "ssh-ed25519" || NF < 2 || seen++ {exit 1}
+         {print $1, $2} END {if (seen != 1) exit 1}' "$dir/agent.pub" > "$key.new"
     ssh-keygen -lf "$key.new" >/dev/null
     chmod 0644 "$key.new"
     mv "$key.new" "$key"
+    sync -f "$key"
 fi
-if [[ ! -s /etc/ssh/ssh_host_ed25519_key ]]; then
-    ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key
+if [[ ! -s $host ]]; then
+    ssh-keygen -q -t ed25519 -N '' -f "$host"
 fi
-echo 'SuperagentOS SSH host key'
-ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+fingerprint=$(ssh-keygen -lf "$host.pub")
+echo "SuperagentOS SSH host key $fingerprint"
+# journal+console may route only to the serial console. Also show the
+# fingerprint on a directly connected monitor when a virtual console exists.
+if [[ -c /dev/tty1 ]]; then
+    printf '\nSuperagentOS SSH host key %s\n' "$fingerprint" >/dev/tty1 || true
+fi

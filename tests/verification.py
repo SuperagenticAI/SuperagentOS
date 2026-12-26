@@ -100,6 +100,19 @@ class Verification(unittest.TestCase):
         self.evidence.write_text("file in the way")
         self.invoke("inconclusive", saved=False)
 
+    def test_guest_limits_and_transport(self):
+        guest = qa.Guest(self.suite.parent, 23456, {})
+        with patch.object(guest, "remote") as remote:
+            remote.return_value = (255, b"")
+            with self.assertRaises(RuntimeError):
+                guest.evaluate(b"")
+            command = remote.call_args.args[0]
+            for setting in ("TimeoutStopSec=2s", "PrivateIPC=yes", "PrivateDevices=yes",
+                            "TemporaryFileSystem=/dev/shm", "exit 254"):
+                self.assertIn(setting, command)
+            remote.return_value = (-25, b"x" * (qa.MAX_IO + 1))
+            self.assertEqual(guest.evaluate(b"")[0], 1)
+
     def test_network_and_mounts(self):
         with patch.object(qa.shutil, "copyfile"), tempfile.TemporaryDirectory() as temp:
             cmd = qa.vm_args("amd64", self.iso, Path(temp), 23000)

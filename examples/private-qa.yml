@@ -51,7 +51,10 @@ jobs:
           ISO_URL: ${{ vars.QA_ISO_URL }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf xorriso openssh-client
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf xorriso openssh-client ipxe-qemu acl
+          if test -c /dev/kvm; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm || echo "Using software emulation"
+          fi
           curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             "$ISO_URL" -o "$RUNNER_TEMP/qa.iso"
       - name: Fetch only a single raw blob from the source repository
@@ -84,7 +87,7 @@ jobs:
             *) exit 2 ;;
           esac
       - name: Retain evidence inside this private QA repository
-        if: always()
+        if: always() && steps.qa.outcome != 'skipped'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: evidence-${{ inputs.commit }}-${{ github.run_attempt }}

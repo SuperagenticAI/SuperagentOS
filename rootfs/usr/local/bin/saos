@@ -27,7 +27,7 @@ def main():
     if args.command in ("memory", "task"):
         try:
             result, code = (memory.memory if args.command == "memory" else tasks.task)(args)
-        except (OSError, ValueError, KeyError) as exc:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             result, code = {"error": str(exc)}, 2
         print(json.dumps(result, sort_keys=True))
         return code

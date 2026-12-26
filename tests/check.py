@@ -12,6 +12,17 @@ installer = runpy.run_path("rootfs/usr/local/sbin/sa-install")
 seed = runpy.run_path("tools/seed.py")
 
 
+class Overlay(unittest.TestCase):
+    def test_manifest(self):
+        listed = Path("build/overlay.list").read_text().splitlines()
+        self.assertEqual(listed, sorted(set(listed)))
+        for name in listed:
+            path = Path(name)
+            self.assertEqual(path.parts[0], "rootfs")
+            self.assertNotIn("..", path.parts)
+            self.assertTrue(path.is_file() and not path.is_symlink())
+
+
 class Installer(unittest.TestCase):
     def test_refusals(self):
         disk = "/dev/vda"
@@ -26,7 +37,7 @@ class Installer(unittest.TestCase):
                 validate({**dev, key: bad}, disk)
 
     def test_invalid_paths(self):
-        for name in ("/dev/vda1", "/dev/loop0", "/dev/nvme0n1p1", "../vda", ""):
+        for name in ("/dev/vda1", "/dev/loop0", "/dev/nvme0n1p1", "/dev/mmcblk0p1", "../vda", ""):
             proc = subprocess.run(["rootfs/usr/local/sbin/sa-install", name],
                                   stderr=subprocess.PIPE, text=True)
             self.assertNotEqual(proc.returncode, 0)

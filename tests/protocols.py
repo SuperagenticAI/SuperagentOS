@@ -50,6 +50,10 @@ class Protocols(unittest.TestCase):
         result = self.probe("mcp", sys.executable, __file__, "fixture", "mcp")
         self.assertEqual(result["tools"][0]["name"], "check")
 
+    def test_separator(self):
+        result = self.probe("mcp", "--", sys.executable, __file__, "fixture", "mcp")
+        self.assertEqual(result["tools"][0]["name"], "check")
+
     def test_acp(self):
         result = self.probe("acp", sys.executable, __file__, "fixture", "acp")
         self.assertEqual(result["protocolVersion"], 1)

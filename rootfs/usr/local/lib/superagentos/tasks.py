@@ -7,6 +7,8 @@ import json
 import os
 import re
 import signal
+import subprocess
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -19,28 +21,39 @@ MAX_REPLY = 64 * 1024
 
 async def invoke(worker, request):
     """One invocation, one JSON reply. Never execute a command from a reply."""
-    proc = await asyncio.create_subprocess_exec(
-        worker, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-        start_new_session=True)
+    # A join can exceed pipe capacity. A private input file avoids coupling
+    # input delivery to the order in which a worker reads and writes.
+    with tempfile.TemporaryFile() as data:
+        data.write(json.dumps(request).encode() + b"\n")
+        data.seek(0)
+        proc = subprocess.Popen([worker], stdin=data, stdout=subprocess.PIPE,
+                                start_new_session=True)
+    transport = None
     try:
-        proc.stdin.write(json.dumps(request).encode() + b"\n")
-        proc.stdin.close()
+        reader = asyncio.StreamReader()
+        transport, _ = await asyncio.get_running_loop().connect_read_pipe(
+            lambda: asyncio.StreamReaderProtocol(reader), proc.stdout)
         try:
-            await proc.stdout.readexactly(MAX_REPLY + 1)
+            await reader.readexactly(MAX_REPLY + 1)
             raise ValueError("worker reply exceeds 64 KiB")
         except asyncio.IncompleteReadError as exc:
             reply = exc.partial
-        if await proc.wait():
-            raise ValueError("worker exited unsuccessfully")
+        # Keep the group leader unreaped until cleanup to pin its PID.
+        while not os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT):
+            await asyncio.sleep(0.02)
     finally:
+        # Detached descendants may still hold a writer. Never wait for EOF here.
+        if transport is not None:
+            transport.close()
+        else:
+            proc.stdout.close()
         try:
             os.killpg(proc.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
-        # Drain any buffered output so asyncio can reap a stopped writer.
-        while await proc.stdout.read(MAX_REPLY):
-            pass
-        await proc.wait()
+        proc.wait(timeout=2)
+    if proc.returncode:
+        raise ValueError("worker exited unsuccessfully")
     try:
         response = json.loads(reply)
     except (ValueError, RecursionError):
@@ -109,7 +122,7 @@ class Run:
     def finish(self, goal):
         try:
             asyncio.run(self.run(goal))
-        except (OSError, ValueError, KeyboardInterrupt) as exc:
+        except (OSError, ValueError, KeyboardInterrupt, subprocess.TimeoutExpired) as exc:
             for node in self.nodes.values():
                 if node["status"] != "completed":
                     node["status"] = "incomplete"
@@ -127,8 +140,14 @@ class Run:
 def task(args):
     folder = state_dir("tasks")
     if args.action == "list":
-        records = (json.loads(p.read_bytes()) for p in sorted(folder.glob("*.json")))
-        return [{k: r[k] for k in ("run", "started", "status")} for r in records], 0
+        records = []
+        for path in sorted(folder.glob("*.json")):
+            try:
+                record = json.loads(path.read_bytes())
+            except FileNotFoundError:
+                continue
+            records.append({k: record[k] for k in ("run", "started", "status")})
+        return records, 0
     if args.action == "show":
         if not re.fullmatch("[0-9a-f]{32}", args.run):
             raise ValueError("invalid run ID")

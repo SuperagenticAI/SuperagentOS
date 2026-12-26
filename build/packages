@@ -2,6 +2,7 @@ apt
 bash
 bash-completion
 ca-certificates
+cloud-guest-utils
 curl
 dbus
 dbus-user-session
@@ -37,6 +38,7 @@ sudo
 systemd-resolved
 systemd-sysv
 systemd-timesyncd
+systemd-zram-generator
 tzdata
 udev
 unzip

@@ -7,6 +7,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+import time
 from pathlib import Path
 
 CLI = Path("rootfs/usr/local/bin/saos").resolve()
@@ -92,6 +93,28 @@ class Experience(unittest.TestCase):
                               "--timeout", "1", code=1)
             self.assertEqual(result["status"], "failed")
             self.assertNotIn("result", result)
+
+    def test_timeout_with_inherited_writer(self):
+        worker = self.worker("""import subprocess
+subprocess.Popen([sys.executable, '-c', 'import time;time.sleep(4)'],
+                 start_new_session=True, stderr=subprocess.DEVNULL)
+print(json.dumps({"result":"done"}))
+""")
+        start = time.monotonic()
+        result = self.cli("task", "run", "x", "--worker", worker, "--timeout", "1", code=1)
+        self.assertEqual(result["error"], "deadline exceeded")
+        self.assertLess(time.monotonic() - start, 3)
+
+    def test_large_join_input(self):
+        worker = self.worker("""r=json.load(sys.stdin)
+if r["phase"] == "join":
+    print(json.dumps({"result":str(sum(len(c["result"]) for c in r["children"]))}))
+elif r["depth"] == 0:
+    print(json.dumps({"children":["a","b"]}))
+else:
+    print(json.dumps({"result":"x"*40960}))
+""")
+        self.assertEqual(self.cli("task", "run", "x", "--worker", worker)["result"], "81920")
 
     def test_descendant_failure(self):
         worker = self.worker('''r = json.load(sys.stdin)

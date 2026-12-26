@@ -106,6 +106,7 @@ def install(disk, identity, stage):
         (target / "etc/fstab").write_text(
             f"UUID={root_id} / ext4 defaults,errors=remount-ro 0 1\n"
             f"UUID={esp_id} /boot/efi vfat umask=0077 0 2\n")
+        (target / "etc/fstab").chmod(0o644)
         run("install", "-m0644", KEY, target / KEY.relative_to("/"))
         for alias in ("vmlinuz", "initrd.img"):
             require((target / alias).is_file(), f"missing {alias}")
@@ -123,8 +124,8 @@ def main():
                         help="repeat the exact target to write it (default: inspect only)")
     args = parser.parse_args()
     disk = args.disk
-    require(re.fullmatch(r"/dev/(?:[vs]d[a-z]+|nvme[0-9]+n[0-9]+)", disk),
-            "use a direct SATA/SCSI, virtio or NVMe whole-disk path")
+    require(re.fullmatch(r"/dev/(?:[vs]d[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)", disk),
+            "use a direct SATA/SCSI, virtio, eMMC or NVMe whole-disk path")
     require(os.geteuid() == 0 and "boot=live" in Path("/proc/cmdline").read_text().split()
             and Path("/sys/firmware/efi").is_dir() and platform.machine() in EFI,
             "requires a SuperagentOS live UEFI boot as root")

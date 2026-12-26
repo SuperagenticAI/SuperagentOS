@@ -23,8 +23,9 @@ mkdir -p "$media/live" "$media/boot"
 
 # Do not import the checkout owner's uid, gid or private umask into /etc.
 while IFS= read -r -d '' file; do
+    [[ $file == rootfs/* && -f $file && ! -L $file ]]
     install -Dm644 "$file" "$root/${file#rootfs/}"
-done < <(find rootfs -type f ! -name '*.pyc' -print0)
+done < <(tr '\n' '\0' < build/overlay.list)
 install -Dm644 LICENSE "$root/usr/share/doc/superagentos/LICENSE"
 install -Dm644 NOTICE "$root/usr/share/doc/superagentos/NOTICE"
 install -Dm644 VERSION "$root/etc/superagentos/version"

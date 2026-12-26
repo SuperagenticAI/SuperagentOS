@@ -104,7 +104,7 @@ class Guest:
             "agent@127.0.0.1",
         ]
 
-    def remote(self, command, data=b"", timeout=30):
+    def remote(self, command, data=b"", timeout=45):
         with tempfile.TemporaryFile(dir=self.work) as output:
             proc = subprocess.run([*self.ssh, command], input=data, cwd=self.work,
                                   env=self.env, stdout=output, stderr=DEVNULL,
@@ -124,9 +124,17 @@ class Guest:
         code, output = self.remote(
             "sudo -n systemd-run --quiet --wait --pipe --collect --service-type=exec "
             "-p DynamicUser=yes -p PrivateNetwork=yes -p NoNewPrivileges=yes "
-            "-p RuntimeMaxSec=15s -p MemoryMax=512M -p TasksMax=64 /opt/candidate", data)
-        if code == 255 or code < 0 or len(output) > MAX_IO:
-            raise RuntimeError("transport or output limit")
+            "-p PrivateIPC=yes -p PrivateDevices=yes -p ProtectProc=invisible "
+            "-p ProtectHome=yes -p ProtectKernelTunables=yes -p ProtectControlGroups=yes "
+            "-p CapabilityBoundingSet= -p TemporaryFileSystem=/dev/shm:mode=1777,size=16M "
+            "-p RuntimeMaxSec=15s -p TimeoutStopSec=2s -p MemoryMax=512M -p TasksMax=64 "
+            # Reserve SSH status 255 for the transport. The shell is outside
+            # the candidate's unit and never interprets its output.
+            "/opt/candidate; rc=$?; if [ \"$rc\" = 255 ]; then exit 254; fi; exit \"$rc\"", data)
+        if len(output) > MAX_IO:
+            return 1, output
+        if code == 255 or code < 0:
+            raise RuntimeError("transport failure")
         return code, output
 
 
@@ -175,14 +183,14 @@ def verify(args, record):
     record["phase"] = "artifact"
     artifact = bounded_file(args.artifact, MAX_ARTIFACT)
     record["artifact_sha256"] = sha(artifact)
-    if args.sha256 != record["artifact_sha256"]:
+    if args.sha256.lower() != record["artifact_sha256"]:
         raise ValueError("wrong artifact")
     record["phase"] = "image"
     if not args.iso.is_file():
         raise ValueError("missing image")
     with args.iso.open("rb") as image:
         record["image_sha256"] = hashlib.file_digest(image, "sha256").hexdigest()
-    if args.iso_sha256 != record["image_sha256"]:
+    if args.iso_sha256.lower() != record["image_sha256"]:
         raise ValueError("wrong image")
     record["phase"] = "boot"
     with machine(args) as vm:

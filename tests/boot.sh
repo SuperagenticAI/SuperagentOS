@@ -44,14 +44,17 @@ ssh-keygen -q -t ed25519 -N '' -f "$state/id"
 python3 tools/seed.py "$state/id.pub" --output "$state/seed.iso"
 qemu-img create -q -f qcow2 "$state/blank.qcow2" 12G
 cp "${fw}_VARS${suffix}.fd" "$state/vars.fd"
-accel=(-accel tcg -cpu max)
-if [[ -w /dev/kvm && $(dpkg --print-architecture) == "$arch" ]]; then
-    accel=(-accel kvm -cpu host)
-fi
-if [[ -n ${QEMU_DATA:-} ]]; then accel+=(-L "$QEMU_DATA"); fi
 port=$((20000 + RANDOM % 10000))
 phase=
 start() {
+    # Access can change between QEMU launches on ephemeral runners.
+    local accel=(-accel tcg -cpu max)
+    if [[ -w /dev/kvm && $(dpkg --print-architecture) == "$arch" ]] &&
+        "$emulator" -machine none -accel kvm -nodefaults -display none -S \
+            -monitor stdio <<<quit >/dev/null; then
+        accel=(-accel kvm -cpu host)
+    fi
+    if [[ -n ${QEMU_DATA:-} ]]; then accel+=(-L "$QEMU_DATA"); fi
     phase=$1
     shift
     echo "Booting $arch $phase with ${accel[1]}"
@@ -141,6 +144,8 @@ saos info | jq -e '.live == false and .passwordless_root and (.tools | all(. != 
 test "$(dpkg --print-architecture)" = "$3"
 test "$(findmnt -no FSTYPE /)" = ext4
 test "$(findmnt -no FSTYPE /boot/efi)" = vfat
+test "$(stat -c %a /etc/fstab)" = 644
+grep -w /dev/zram0 /proc/swaps
 test "$(id -un)" = agent
 for service in nftables systemd-networkd systemd-resolved ssh; do systemctl is-active "$service"; done
 ip -4 route show default | grep -w default

@@ -16,6 +16,9 @@ assert os.getuid() != 0
 assert os.environ.get("QA_CANARY") is None
 assert not os.path.exists("/opt/suite.json")
 assert set(os.listdir("/sys/class/net")) == {"lo"}
+# A later case must get a clean, bounded shared memory mount.
+with open("/dev/shm/qa-case", "x") as marker:
+    marker.write("used")
 print(sys.stdin.read().upper(), end="")
 PY
 export QA_CANARY=only-on-controller
@@ -23,7 +26,19 @@ echo '[{"stdin":"first","stdout":"FIRST"},{"stdin":"two","stdout":"TWO"}]' > "$s
 for expected in pass fail; do
     if [[ $expected == fail ]]; then
         # A program printing a forged verdict must fail even when it exits zero.
-        printf '%s\n' '#!/bin/sh' 'echo only-on-controller >&2' 'echo "{\"verdict\":\"pass\"}"' > "$state/program"
+        cat > "$state/program" <<'BAD'
+#!/usr/bin/python3
+import sys
+case = sys.stdin.read()
+if case == "exit":
+    sys.exit(255)
+if case == "large":
+    print("X" * 100000)
+else:
+    print("only-on-controller", file=sys.stderr)
+    print('{"verdict":"pass"}')
+BAD
+        echo '[{"stdin":"forge","stdout":"ok"},{"stdin":"exit","stdout":""},{"stdin":"large","stdout":""}]' > "$state/suite.json"
     fi
     sha=$(sha256sum "$state/program" | cut -d' ' -f1)
     code=0
@@ -43,7 +58,12 @@ assert public["artifact_sha256"] == sha
 evidence = json.loads((root / "private" / (public["id"] + ".json")).read_bytes())
 assert public["verdict"] == evidence["verdict"] == expected, evidence
 assert code == ("0" if expected == "pass" else "1")
-assert len(evidence["checks"]) == 2
+if expected == "pass":
+    assert len(evidence["checks"]) == 2
+else:
+    assert len(evidence["checks"]) == 3
+    assert all(not check["passed"] for check in evidence["checks"])
+    assert evidence["checks"][1]["exit"] == 254, evidence
 print("PASS isolated QA fixture", expected, sha)
 PY
 done

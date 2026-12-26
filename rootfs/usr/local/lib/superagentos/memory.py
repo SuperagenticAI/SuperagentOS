@@ -54,7 +54,13 @@ def read(path, include_value=False):
 def memory(args):
     folder = state_dir("memory")
     if args.action == "list":
-        return [read(p) for p in sorted(folder.glob("*.json"))], 0
+        notes = []
+        for path in sorted(folder.glob("*.json")):
+            try:
+                notes.append(read(path))
+            except FileNotFoundError:
+                continue  # concurrently forgotten
+        return notes, 0
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,95}", args.key):
         raise ValueError("invalid memory key")
     path = folder / (args.key + ".json")

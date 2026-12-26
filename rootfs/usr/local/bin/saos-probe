@@ -4,6 +4,7 @@
 
 import argparse
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -21,7 +22,8 @@ def receive(stream):
 
 
 def stdio(protocol, command):
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          start_new_session=True) as proc:
         def send(**fields):
             proc.stdin.write(json.dumps({"jsonrpc": "2.0", **fields}).encode() + b"\n")
             proc.stdin.flush()
@@ -53,15 +55,26 @@ def stdio(protocol, command):
             if result.get("protocolVersion") not in ("2024-11-05", "2025-03-26", "2025-06-18"):
                 raise ValueError("unsupported MCP version")
             send(method="notifications/initialized")
-            if "tools" in result["capabilities"]:
+            capabilities = result.get("capabilities")
+            if not isinstance(capabilities, dict):
+                raise ValueError("invalid MCP capabilities")
+            if "tools" in capabilities:
+                if not isinstance(capabilities["tools"], dict):
+                    raise ValueError("invalid MCP tools capability")
                 result["tools"] = request(2, "tools/list")["tools"]
             return result
         finally:
-            proc.terminate()
+            # Signal the entire group before reaping its leader.
             try:
-                proc.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait(timeout=3)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ValueError("redirected agent card refused")
 
 
 def card(url):
@@ -69,7 +82,7 @@ def card(url):
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise ValueError("expected an HTTP(S) origin")
     endpoint = urllib.parse.urljoin(url, "/.well-known/agent-card.json")
-    with urllib.request.urlopen(endpoint, timeout=10) as response:
+    with urllib.request.build_opener(NoRedirect).open(endpoint, timeout=10) as response:
         data = response.read(LIMIT + 1)
     if len(data) > LIMIT:
         raise ValueError("oversized card")
@@ -85,6 +98,8 @@ def main():
     parser.add_argument("target", nargs=argparse.REMAINDER,
                         help="trusted stdio command and arguments, or an A2A origin")
     args = parser.parse_args()
+    if args.target[:1] == ["--"]:
+        args.target.pop(0)
     if not args.target or (args.protocol == "a2a" and len(args.target) != 1):
         parser.error("provide one origin or a stdio command")
 

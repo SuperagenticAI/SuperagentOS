@@ -40,11 +40,12 @@ On Debian 13, install the native build and test tools.
 ```sh
 sudo apt-get update
 sudo apt-get install --no-install-recommends make curl ca-certificates mmdebstrap \
-  squashfs-tools xorriso mtools python3 openssh-client qemu-utils
+  squashfs-tools xorriso mtools python3 openssh-client qemu-utils ipxe-qemu
 # AMD64 builders
 sudo apt-get install qemu-system-x86 ovmf
 # For ARM64 builders use qemu-system-arm and qemu-efi-aarch64 instead.
 
+mkdir -p out
 make check
 sudo make iso
 make verify

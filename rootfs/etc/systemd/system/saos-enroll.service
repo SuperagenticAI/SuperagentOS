@@ -7,6 +7,6 @@ Before=ssh.service
 Type=oneshot
 ExecStart=/usr/local/lib/superagentos/enroll
 RemainAfterExit=yes
-TimeoutStartSec=100
+TimeoutStartSec=180
 StandardOutput=journal+console
 StandardError=journal+console

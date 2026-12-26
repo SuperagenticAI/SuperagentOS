@@ -12,9 +12,12 @@ arch=$(dpkg --print-architecture)
 if [[ -n ${SAOS_KEYRING_DEB:-} ]]; then
     cp "$SAOS_KEYRING_DEB" "$work/keys.deb"
 else
-    curl --fail --show-error --silent --location --retry 3 --proto '=https' \
-        https://deb.debian.org/debian/pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1_all.deb \
-        -o "$work/keys.deb"
+    # Debian's live pool can prune old versions. Verify either source below.
+    keypath=pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1_all.deb
+    for mirror in https://deb.debian.org/debian https://snapshot.debian.org/archive/debian/20250510T000000Z; do
+        if curl -fsSL --retry 2 --proto '=https' --proto-redir '=https' \
+            "$mirror/$keypath" -o "$work/keys.deb"; then break; fi
+    done
 fi
 echo "9ea7778e443144ca490668737a8ab22dd3e748bb99e805e22ec055abeb3c7fac  $work/keys.deb" | sha256sum -c -
 dpkg-deb -x "$work/keys.deb" "$work/keys"
