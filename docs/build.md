@@ -62,8 +62,8 @@ Expect software emulation to take considerably longer.
 ## GitHub Actions
 
 Use `make check` for routine work. [Build and boot](../.github/workflows/iso.yml)
-runs only on manual dispatch. In GitHub Actions, select **Build and boot**,
-then **Run workflow**. Choose `amd64` (default), `arm64` or `both`. For a
+is disabled in the upstream repository to conserve runner minutes. A maintainer
+can enable it for a release in GitHub Actions and select **Run workflow**. Choose `amd64` (default), `arm64` or `both`. For a
 release, verify both architectures at the same commit. If one job fails,
 rerun only the failed job. Pushes, tags and pull requests using this workflow
 do not start a build.

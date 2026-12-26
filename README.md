@@ -54,11 +54,11 @@ The `saos-vm` launcher targets Linux with QEMU. On a Mac, including Apple
 Silicon, use SSH to a Linux host. Native macOS launch is untested.
 
 On a Linux host with Python 3.11+, [install QEMU and the UEFI firmware](docs/quickstart.md#prepare-the-host).
-Choose the matching 0.6.0 archive from [GitHub Releases](https://github.com/SuperagenticAI/SuperagentOS/releases)
-when available. For a candidate build, download `superagentos-amd64` or
-`superagentos-arm64` from a trusted, successful [Build and boot run](https://github.com/SuperagenticAI/SuperagentOS/actions/workflows/iso.yml).
-Extract it into a permanent directory. The images are unsigned. Check the
-source revision before relying on the accompanying checksums.
+Download the [SuperagentOS 0.6.0 release](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.0)
+for your host. Choose `superagentos-0.6.0-amd64.zip` for Intel or AMD x86-64
+and `superagentos-0.6.0-arm64.zip` for ARM64. Download `SHA256SUMS` from the
+same release and [verify the ZIP](docs/quickstart.md#download-and-check-the-image)
+before extracting it into a permanent directory. The images are unsigned.
 
 Run these commands on the **host**. The first boot creates an SSH key and a
 writable disk for `lab`. The downloaded template stays unchanged.

@@ -1,6 +1,6 @@
 # Build and publish the documentation
 
-The documentation publishes to
+The configured GitHub Pages destination is
 [https://superagenticai.github.io/SuperagentOS/](https://superagenticai.github.io/SuperagentOS/).
 The [README](README.md#documentation) links to the Markdown guides on GitHub.
 Edit [docs/index.md](docs/index.md) for the site home page,
@@ -49,8 +49,8 @@ these pushes build the site and skip deployment. Once enabled, the workflow
 checks the destination and uploads only `site/`. To revert a published change,
 restore the previous Markdown on `main`.
 
-The [pull request check](.github/workflows/docs-check.yml) uses read-only
-permissions. To reproduce its strict build with the project path locally, run
+The separate [pull request check](.github/workflows/docs-check.yml) is disabled.
+To run the same strict build locally with the project path, use
 
 ```sh
 SAOS_DOCS_URL=https://superagenticai.github.io/SuperagentOS/ python -m mkdocs build --strict

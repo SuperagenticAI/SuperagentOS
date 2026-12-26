@@ -25,7 +25,7 @@ section on the Linux host.
 uname -m
 python3 --version
 sudo apt-get update
-sudo apt-get install python3 openssh-client xorriso qemu-utils ipxe-qemu
+sudo apt-get install python3 openssh-client xorriso qemu-utils ipxe-qemu unzip
 ```
 
 For `x86_64` (AMD64, including Intel PCs) use the x86 firmware.
@@ -46,26 +46,30 @@ can take several minutes. For physical hardware, start with the
 
 ## Download and check the image
 
-Check [GitHub Releases](https://github.com/SuperagenticAI/SuperagentOS/releases)
-for **0.6.0**. If the release lists complete ZIPs, download the one for your
-architecture together with `SHA256SUMS`. Compare `sha256sum FILENAME.zip` with the
-matching entry before unpacking. Use the same version of the launcher and image.
+Open [SuperagentOS 0.6.0](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.0)
+and download `SHA256SUMS` and one OS archive into a new directory.
 
-For a release candidate, open [Build and boot](https://github.com/SuperagenticAI/SuperagentOS/actions/workflows/iso.yml)
-and select a successful build from a revision you trust. Check the repository,
-commit and both architecture jobs. Sign in to GitHub to see the artifacts.
-Use the artifact matching your machine. A build of a pull request can carry
-modified code, including a modified launcher.
-
-| Artifact | Contents |
+| Linux host | OS archive |
 | --- | --- |
-| `superagentos-amd64` | AMD64 ISO, QCOW2, Linux launcher, manifest, measurements and checksums |
-| `superagentos-arm64` | The corresponding files for ARM64 |
-| `invoice-example-ARCH` | Example service and QA evidence, separate from the OS |
+| Intel or AMD x86-64 (`x86_64`) | `superagentos-0.6.0-amd64.zip` |
+| ARM64 (`aarch64`) | `superagentos-0.6.0-arm64.zip` |
 
-Extract the matching OS archive into a new directory that you can keep in
-place. Open a host shell there. Use one version and architecture per directory.
-If an artifact has expired, [build the images from source](build.md).
+Each ZIP contains the installer ISO, preinstalled QCOW2, matching Linux
+launcher, package manifest, measurements and checksums. The source archives
+are separate downloads for building or inspecting the system.
+
+In the download directory, run the following commands. For ARM64, replace
+`amd64` with `arm64` on the first line. Stop if verification fails.
+
+```sh
+archive=superagentos-0.6.0-amd64.zip
+awk -v name="$archive" '$2 == name' SHA256SUMS | sha256sum -c - &&
+  unzip "$archive" -d "${archive%.zip}" &&
+  cd "${archive%.zip}"
+```
+
+Keep the extracted directory in place. The VM overlay uses the original
+image as its backing file. Verify the files inside the archive before booting.
 
 ```sh
 sha256sum -c superagentos-*.sha256
