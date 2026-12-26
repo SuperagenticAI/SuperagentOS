@@ -131,13 +131,16 @@ class StaticText(HTMLParser):
         _, depth, skip = self.stack[-1] if self.stack else (None, 0, False)
         skip = skip or tag in {"script", "style", "template"}
         if not skip:
-            token = self.tokens[min(depth, len(self.tokens)-1)]
+            # Count nested matches for uniqueness without advancing past
+            # the selector or losing text from the matched subtree.
+            token = self.tokens[depth] if depth < len(self.tokens) else self.tokens[-1]
             match = (token.lower() == tag or
                      (token.startswith("#") and token[1:] == props.get("id")) or
                      (token.startswith(".") and token[1:] in (props.get("class") or "").split()))
             if match:
-                depth += 1
-                if depth >= len(self.tokens):
+                if depth < len(self.tokens):
+                    depth += 1
+                if depth == len(self.tokens):
                     self.matches += 1
         self.stack.append((tag, depth, skip))
 

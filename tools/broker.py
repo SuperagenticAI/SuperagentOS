@@ -60,7 +60,7 @@ class Policy:
         self.session = uuid.uuid4().hex
         for name, route in config.items():
             required = {"url", "credential", "requests"}
-            optional = {"stream", "anthropic_version", "method", "auth", "fields", "pin", "per_minute", "token_budget",
+            optional = {"stream_timeout", "stream", "anthropic_version", "method", "auth", "fields", "pin", "per_minute", "token_budget",
                         "budget_units", "units_per_request"}
             if (not ROUTE.fullmatch(name) or not isinstance(route, dict) or
                     not required <= route.keys() <= required | optional):
@@ -77,6 +77,9 @@ class Policy:
             method = route.get("method", "POST")
             auth = route.get("auth", "bearer")
             streaming = route.get("stream", False)
+            deadline = route.get("stream_timeout", 300)
+            if type(deadline) is not int or not 1 <= deadline <= 900:
+                raise ValueError("expected stream_timeout in 1..900 seconds")
             version = route.get("anthropic_version")
             if (type(streaming) is not bool or streaming and method != "POST"
                     or version is not None and (auth != "x-api-key" or not isinstance(version, str)
@@ -87,7 +90,7 @@ class Policy:
                     or not isinstance(pin, dict) or "stream" in pin or method == "GET" and (fields or pin)
                     or fields is not None and (not isinstance(fields, list) or
                        not all(isinstance(k, str) and k for k in fields) or
-                       len(set(fields)) != len(fields) or set(fields).intersection(pin))):
+                       "stream" in fields or len(set(fields)) != len(fields) or set(fields).intersection(pin))):
                 raise ValueError("invalid fixed request policy")
             def limit(key, default):
                 value = route.get(key, default)
@@ -108,7 +111,7 @@ class Policy:
                 raise ValueError("provide both cost limits")
             self.secrets.append(token.encode())
             self.routes[name] = dict(url=url, token=token, count=count, method=method,
-                stream=streaming, version=version, auth=auth, fields=fields, pin=pin, rate=limit("per_minute", 60),
+                stream=streaming, deadline=deadline, version=version, auth=auth, fields=fields, pin=pin, rate=limit("per_minute", 60),
                 reserved=reserved, token_budget=limit("token_budget", 10**12),
                 cost=limit("units_per_request", 1), budget=limit("budget_units", 10**12))
 
@@ -143,10 +146,10 @@ class Policy:
         os.fsync(self.log.fileno())
 
     def relay(self, upstream, emit):
-        if (upstream.status != 200 or upstream.headers.get_content_type() != "text/event-stream"
-                or upstream.getheader("Content-Encoding", "identity") != "identity"
-                or (upstream.chunked and upstream.getheader("Content-Length") is not None)):
+        if upstream.status != 200 or upstream.headers.get_content_type() != "text/event-stream":
             raise ValueError("invalid event stream")
+        overlap = max(map(len, self.secrets)) - 1
+        tail = b""
         event = bytearray()
         total = 0
         while True:
@@ -161,7 +164,12 @@ class Policy:
                 raise ValueError("event stream too large")
             if line in (b"\n", b"\r\n"):
                 event.decode("utf-8")
-                if any(token in event for token in self.secrets):
+                # Check contiguous data payloads across lines and frames.
+                parts = [line[5:].removeprefix(b" ") for line in bytes(event).splitlines()
+                         if line.startswith(b"data:")]
+                joined = tail + b"".join(parts)
+                tail = joined[-overlap:]
+                if any(token in event or token in joined for token in self.secrets):
                     raise ValueError("blocked event")
                 emit(bytes(event))
                 event.clear()
@@ -200,7 +208,7 @@ class Policy:
         self.audit(name, "sent")
         target = route["url"]
         conn = http.client.HTTPSConnection(target.hostname, port=target.port,
-                                           context=self.context, timeout=20)
+                                           context=self.context, timeout=route["deadline"] if emit else 20)
         try:
             headers = {"Content-Type": "application/json"}
             if route["auth"] == "bearer":
@@ -214,12 +222,19 @@ class Policy:
             conn.request(route["method"], target.path,
                          body=None if route["method"] == "GET" else payload, headers=headers)
             upstream = conn.getresponse()
+            headers_in = upstream.headers
+            transfers = headers_in.get_all("Transfer-Encoding", [])
+            lengths = headers_in.get_all("Content-Length", [])
+            if (len(lengths) > 1 or (lengths and not re.fullmatch("[0-9]{1,10}", lengths[0]))
+                    or (transfers and (lengths or [t.lower() for t in transfers] != ["chunked"]))
+                    or upstream.getheader("Content-Encoding", "identity").lower() != "identity"):
+                raise ValueError("invalid provider framing")
             if emit is not None:
                 self.relay(upstream, emit)
                 response = b""
             else:
                 response = upstream.read(MAX_OUTPUT + 1)
-                if (upstream.status // 100 != 2 or len(response) > MAX_OUTPUT
+                if (upstream.length not in (None, 0) or upstream.status // 100 != 2 or len(response) > MAX_OUTPUT
                         or any(token in response for token in self.secrets)):
                     raise ValueError()
         except (OSError, ValueError, http.client.HTTPException):
@@ -268,6 +283,9 @@ class Handler(BaseHTTPRequestHandler):
         route = self.path[4:] if self.path.startswith("/v1/") else None
         stream = self.headers.get("Accept") == "text/event-stream"
         self.started = False
+        policy = self.server.policy.routes.get(route)
+        if stream and policy and policy["stream"]:
+            signal.setitimer(signal.ITIMER_REAL, policy["deadline"])
         status, data = self.server.policy.call(route, payload, self.emit if stream else None)
         if self.started:
             # Closing without the final chunk signals a mid-stream failure.

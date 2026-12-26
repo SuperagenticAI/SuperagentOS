@@ -43,9 +43,9 @@ def main():
         guest.install(bundle)
         command = f"""
 set -eu
-git clone -q --no-checkout /opt/candidate project
+git clone -q --no-checkout /opt/candidate project </dev/null
 cd project
-git checkout -q --detach {args.revision}
+git checkout -q --detach {args.revision} </dev/null
 test "$(git rev-parse HEAD)" = {args.revision}
 timeout -k 2 300 make candidate </dev/null >/dev/null
 """

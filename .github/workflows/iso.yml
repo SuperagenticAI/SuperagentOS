@@ -2,6 +2,11 @@
 name: Build and boot
 on:
   workflow_dispatch:
+    inputs:
+      amd64_only:
+        description: Run the fast AMD64 release candidate checks only
+        type: boolean
+        default: false
   pull_request:
   push:
     branches: [main]
@@ -14,16 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-            qemu: qemu-system-x86 ovmf
-            vendor: x64
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-            qemu: qemu-system-arm qemu-efi-aarch64
-            vendor: arm64
-    runs-on: ${{ matrix.runner }}
+        arch: ${{ fromJSON(inputs.amd64_only && '["amd64"]' || '["amd64","arm64"]') }}
+    runs-on: ${{ matrix.arch == 'amd64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -35,7 +32,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             mmdebstrap squashfs-tools xorriso mtools ca-certificates curl make \
-            python3 openssh-client shellcheck acl qemu-utils ipxe-qemu e2fsprogs fdisk ${{ matrix.qemu }}
+            python3 openssh-client shellcheck acl qemu-utils ipxe-qemu e2fsprogs fdisk ${{ matrix.arch == 'amd64' && 'qemu-system-x86 ovmf' || 'qemu-system-arm qemu-efi-aarch64' }}
           if test -c /dev/kvm; then
             # Hosted runner only. Keep the runner's access across udev events.
             sudo mkdir -p /run/udev/rules.d
@@ -63,10 +60,13 @@ jobs:
           cp "$name.sha256" release-digests
           sha256sum saos-vm-linux.tar.gz "$name.benchmarks.json" "$name.axbench.json" >> release-digests
           mv -f release-digests "$name.sha256"
+      - name: Build and verify a multi-file project in separate guests
+        if: matrix.arch == 'amd64'
+        run: bash tests/project-boot.sh
       - name: Fetch test-only Codex CLI
         run: |
           curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
-            "https://registry.npmjs.org/@openai/codex/-/codex-0.180.0-linux-${{ matrix.vendor }}.tgz" \
+            "https://registry.npmjs.org/@openai/codex/-/codex-0.180.0-linux-${{ matrix.arch == 'amd64' && 'x64' || 'arm64' }}.tgz" \
             -o "$RUNNER_TEMP/codex.tgz"
       - name: Install on blank qcow2, boot without ISO, run Codex and reboot
         shell: bash

@@ -59,7 +59,9 @@ A join may return another nonempty `children` list. Each join receives all
 results in order, including earlier rounds. The initial call has `round` 0,
 the first join has 1. IDs stay unique and the total task budget spans rounds.
 With `--retries N` (0–5, default 0), failed invocations including timeouts and
-invalid JSON may repeat. Each node shares its own persisted allowance across
+invalid JSON, malformed replies and failed artifact capture may repeat.
+Retries use exponential backoff starting at 100 ms and reuse the working
+directory, including edits left by prior attempts. Each node shares its own persisted allowance across
 rounds and resumes. The `retry` field counts retries spent. Use idempotent
 workers. A collected error remains part of the result history.
 

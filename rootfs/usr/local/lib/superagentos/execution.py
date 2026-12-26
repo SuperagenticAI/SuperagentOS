@@ -167,15 +167,15 @@ def prune(args):
         raise ValueError("expected nonnegative age")
     cutoff = time.time() - args.older_than_days * 86400
     selected = []
-    with workspaces.usage(exclusive=True):
-        base = state_dir("commands")
+    with workspaces.usage(exclusive=args.confirm):
+        base = state_dir("commands").resolve(strict=True)
         for folder in sorted(base.iterdir()):
             if len(folder.name) != 32 or any(c not in "0123456789abcdef" for c in folder.name):
                 continue
             receipt = folder / "receipt.json"
             if folder.is_symlink() or receipt.is_symlink() or not receipt.is_file():
                 continue
-            if receipt.stat().st_mtime >= cutoff:
+            if args.older_than_days and receipt.stat().st_mtime >= cutoff:
                 continue
             workspaces.removable(folder, base)
             selected.append(folder.name)

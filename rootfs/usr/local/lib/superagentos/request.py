@@ -17,7 +17,7 @@ def handle(args):
         raise ValueError("broker body exceeds 1 MiB")
     with socket.socket(socket.AF_UNIX if args.socket else socket.AF_VSOCK,
                        socket.SOCK_STREAM) as sock:
-        sock.settimeout(45)
+        sock.settimeout(945 if args.stream else 45)
         sock.connect(args.socket or (socket.VMADDR_CID_HOST, args.vsock_port))
         accept = "Accept: text/event-stream\r\n" if args.stream else ""
         header = (f"POST /v1/{args.route} HTTP/1.1\r\nHost: localhost\r\n"
@@ -27,6 +27,8 @@ def handle(args):
             response.begin()
             if response.status != 200:
                 raise ValueError(f"host route returned {response.status}")
+            if response.getheader("Content-Encoding", "identity").lower() != "identity":
+                raise ValueError("unexpected response encoding")
             if args.stream:
                 if not response.chunked or response.headers.get_content_type() != "text/event-stream":
                     raise ValueError("expected a chunked event stream")
@@ -35,14 +37,20 @@ def handle(args):
                     while chunk := response.read1(65536):
                         size += len(chunk)
                         if size > 4194304:
-                            raise ValueError("oversized event stream")
+                            print("oversized event stream", file=sys.stderr)
+                            return None, 2
                         sys.stdout.buffer.write(chunk)
                         sys.stdout.buffer.flush()
                 except (http.client.HTTPException, OSError, ValueError):
                     print("incomplete event stream", file=sys.stderr)
                     return None, 2
                 return None, 0
-            body = response.read(4194305)
+            try:
+                body = response.read(4194305)
+            except http.client.HTTPException:
+                raise ValueError("incomplete broker response") from None
+            if response.length not in (0, None):
+                raise ValueError("incomplete broker response")
             if len(body) > 4194304:
                 raise ValueError("oversized broker response")
             sys.stdout.buffer.write(body)

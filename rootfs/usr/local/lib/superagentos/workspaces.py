@@ -259,13 +259,23 @@ def delete(args):
         removable(path, root())
         if args.command == "workspace":
             info = branch(project)
-            if info.exists():
+            if info.exists() or info.is_symlink():
                 removable(info, index())
                 if any(path.iterdir()):
                     raise ValueError("nonempty offline mountpoint")
-                with contextlib.suppress(FileNotFoundError):
-                    (info / "work" / "work").rmdir()
-                shutil.rmtree(info)
+                # Detach atomically before removing any metadata. A failed
+                # cleanup must never leave a branch with no source.json.
+                retired = info.with_name(".retired-" + uuid.uuid4().hex)
+                info.rename(retired)
+                flush_directory(info.parent)
+                try:
+                    shutil.rmtree(retired)
+                except PermissionError:
+                    # The kernel creates root-only work dirs. Never follow
+                    # symlinks or traverse another filesystem as root.
+                    subprocess.run(["sudo", "-n", "rm", "-rf", "--one-file-system",
+                                    "--", retired], check=True)
+                flush_directory(info.parent)
         shutil.rmtree(path)
         flush_directory(path.parent)
     return {"deleted": str(path)}, 0

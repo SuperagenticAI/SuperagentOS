@@ -49,6 +49,14 @@ def pack(root, output):
 
 
 def unpack(source, target):
+    previous = os.umask(0o022)
+    try:
+        _unpack(source, target)
+    finally:
+        os.umask(previous)
+
+
+def _unpack(source, target):
     # No extractall, archive-controlled ownership, special modes or links.
     target.mkdir(mode=0o755)
     seen = set()
@@ -68,11 +76,11 @@ def unpack(source, target):
             seen.add(name)
             path = target/name
             path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("xb") as out:
-                data = archive.read(info)
-                if len(data) != info.file_size:
+            with archive.open(info) as src, path.open("xb") as out:
+                while block := src.read(1024 * 1024):
+                    out.write(block)
+                if out.tell() != info.file_size:
                     raise ValueError("short application entry")
-                out.write(data)
             path.chmod(0o555 if mode & 0o111 else 0o444)
     if "candidate" not in seen or not (target/"candidate").stat().st_mode & 0o111:
         raise ValueError("missing executable candidate")

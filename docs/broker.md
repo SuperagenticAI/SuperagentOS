@@ -97,7 +97,11 @@ printf '%s' '{"input":"sum 2 and 3"}' | saos request inference --stream --socket
 
 The CLI flushes UTF-8 SSE frames as they arrive. Each event must finish
 with a blank line (LF or CRLF), with up to 64 KiB per event and 4 MiB total.
-The single broker serves one request at a time with a 40-second deadline.
+The single broker serves one request at a time with a 40-second request deadline.
+For approved streams the provider phase gets a separate `stream_timeout`
+in seconds (1–900, default 300). A long stream can delay other requests.
+The broker checks literal credentials across concatenated SSE data lines.
+It cannot recall earlier fragments or detect arbitrary encoding.
 A rejected or interrupted stream exits nonzero and may already have emitted
 partial output. Discard it on error. Check for the provider's final event
 before accepting a result. The broker only checks transport framing.

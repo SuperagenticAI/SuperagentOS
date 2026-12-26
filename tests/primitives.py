@@ -46,6 +46,23 @@ class Primitives(Case):
         self.invoke("workspace","delete","linked","--confirm",code=2)
         self.assertTrue((self.path/"app").exists())
 
+    def test_linked_logs_and_future_clock(self):
+        import fcntl
+        self.state.mkdir()
+        link = self.path/"link"
+        link.symlink_to(self.state)
+        self.env["SAOS_STATE_DIR"] = str(link)
+        run = self.invoke("exec","--","true")["run"]
+        receipt = self.state/"commands"/run/"receipt.json"
+        os.utime(receipt, (time.time()+3600,)*2)
+        flags = ("logs","prune","--older-than-days","0")
+        with (self.state/"usage.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH)
+            self.assertEqual(self.invoke(*flags)["runs"], [run])
+            self.invoke(*flags,"--confirm",code=2)
+        self.invoke(*flags,"--confirm")
+        self.assertFalse(receipt.exists())
+
     def test_maintenance(self):
         self.invoke("workspace", "create", "app")
         self.assertEqual(self.invoke("workspace","list")[0]["name"], "app")

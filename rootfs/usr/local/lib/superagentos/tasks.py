@@ -184,7 +184,7 @@ class Run:
         for key in tasks:
             event(self.id, "task.node", task=key, status=self.nodes[key]["status"])
 
-    def delegate(self, key, children):
+    def plan(self, key, children):
         parent = self.nodes[key]
         if not isinstance(children, list) or not children:
             raise ValueError("expected a nonempty delegation")
@@ -203,14 +203,28 @@ class Run:
                 raise ValueError("unknown role")
             planned[f"{key}.{i}"] = dict(goal=child["goal"], status="queued", role=role,
                                          workspace=None)
-        if parent["workspace"]:
-            label = "task-" + uuid.uuid4().hex
-            workspaces.checkpoint(parent["workspace"], label)
-            for task, node in planned.items():
-                dest = label + "-" + task
-                workspaces.fork(parent["workspace"], label, dest, self.record["overlay"])
-                node["workspace"] = dest
+        return planned
+
+    def prepare(self, project, planned):
+        label = "task-" + uuid.uuid4().hex
+        workspaces.checkpoint(project, label)
+        for task, node in planned.items():
+            dest = label + "-" + task
+            workspaces.fork(project, label, dest, self.record["overlay"])
+            node["workspace"] = dest
+
+    async def delegate(self, key, planned):
+        parent = self.nodes[key]
+        previous = parent.get("children", [])
+        # Reserve IDs and budget before yielding to concurrent siblings.
         self.nodes.update(planned)
+        try:
+            if parent["workspace"]:
+                await asyncio.to_thread(self.prepare, parent["workspace"], planned)
+        except BaseException:
+            for child in planned:
+                del self.nodes[child]
+            raise
         parent.update(status="waiting", children=previous + list(planned),
                       round=parent.get("round", int(bool(previous))) + 1)
         self.commit(key, *planned)
@@ -242,40 +256,45 @@ class Run:
                 request.update(phase="join", round=node.get("round", 1), children=results)
             else:
                 request.update(phase="work", round=0)
-            async with self.slots:
-                project = node["workspace"]
-                if project and workspaces.branch(project).exists() and not workspaces.slot(project).is_mount():
-                    with workspaces.lock():
-                        workspaces.mount(project)
-                cwd = workspaces.workspace(project) if project else Path(self.record["cwd"])
-                request.update(workspace=str(cwd))
-                node.update(status=request["phase"], updated=int(time.time()))
-                self.commit(key)
-                worker = self.record["workers"][node["role"]]["path"]
-                while True:
-                    request["retry"] = node.get("retries", 0)
-                    try:
+            project = node["workspace"]
+            if project and workspaces.branch(project).exists() and not workspaces.slot(project).is_mount():
+                await asyncio.to_thread(workspaces.handle, argparse.Namespace(
+                    command="workspace", action="mount", project=project))
+            cwd = workspaces.workspace(project) if project else Path(self.record["cwd"])
+            request.update(workspace=str(cwd))
+            worker = self.record["workers"][node["role"]]["path"]
+            while True:
+                request["retry"] = node.get("retries", 0)
+                try:
+                    async with self.slots:
+                        node.update(status=request["phase"], updated=int(time.time()))
+                        self.commit(key)
                         async with asyncio.timeout(self.limits["call_seconds"]):
                             reply = await invoke(worker, request, cwd)
-                        break
-                    except (OSError, ValueError, subprocess.SubprocessError) as exc:
-                        if request["retry"] >= self.limits.get("retries", 0):
-                            raise
-                        # Consume a node-wide allowance before repeating a call.
-                        node["retries"] = request["retry"] + 1
-                        self.commit(key)
-                        event(self.id, "task.retry", task=key, retry=node["retries"],
-                              phase=request["phase"], reason=type(exc).__name__)
-            if reply.keys() <= {"result", "artifacts"} and isinstance(reply.get("result"), str):
-                artifacts = await asyncio.to_thread(collect, reply.get("artifacts", []), cwd, self.id, key)
-                node.update(status="completed", result=reply["result"], artifacts=artifacts,
-                            updated=int(time.time()))
-                node.pop("error", None)
-                self.commit(key)
-                return
-            if reply.keys() != {"children"}:
-                raise ValueError("expected a result or a nonempty delegation")
-            self.delegate(key, reply["children"])
+                        if reply.keys() == {"children"}:
+                            planned = self.plan(key, reply["children"])
+                        elif reply.keys() <= {"result", "artifacts"} and isinstance(reply.get("result"), str):
+                            artifacts = await asyncio.to_thread(
+                                collect, reply.get("artifacts", []), cwd, self.id, key)
+                        else:
+                            raise ValueError("expected a result or a nonempty delegation")
+                    break
+                except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                    if request["retry"] >= self.limits.get("retries", 0):
+                        raise
+                    node["retries"] = request["retry"] + 1
+                    self.commit(key)
+                    event(self.id, "task.retry", task=key, retry=node["retries"],
+                          phase=request["phase"], reason=type(exc).__name__)
+                    await asyncio.sleep(0.1 * 2**request["retry"])
+            if "children" in reply:
+                await self.delegate(key, planned)
+                continue
+            node.update(status="completed", result=reply["result"], artifacts=artifacts,
+                        updated=int(time.time()))
+            node.pop("error", None)
+            self.commit(key)
+            return
 
     async def run(self):
         async with asyncio.timeout(self.limits["seconds"]):

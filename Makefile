@@ -30,7 +30,7 @@ check:
 	python3 tests/primitives.py -v
 	python3 tests/recursive.py -v
 	python3 tests/interfaces.py -v
-	python3 tests/broker.py Broker.test_policy Broker.test_limits Broker.test_stream -v
+	python3 tests/broker.py Broker.test_policy Broker.test_limits Broker.test_stream Broker.test_framing -v
 	python3 tests/verification.py -v
 	python3 tests/template.py -v
 	PATH="$(CURDIR)/rootfs/usr/local/bin:$$PATH" python3 tests/protocols.py -v

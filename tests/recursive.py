@@ -41,6 +41,19 @@ else:
         self.assertEqual(nodes["0.1"]["retries"], 1)
         self.assertIn("budget", self.invoke(*args,"--max-tasks","2",code=1)["error"])
 
+    def test_schema_and_artifact_retries(self):
+        worker = self.script("repair", """
+if r["retry"] == 0:
+    print(json.dumps({"wrong":True}))
+elif r["retry"] == 1:
+    print(json.dumps({"result":"early","artifacts":["missing"]}))
+else:
+    print(json.dumps({"result":"recovered"}))
+""")
+        result = self.invoke("task","run","repair","--worker",worker,"--retries","2")
+        self.assertEqual(result["result"], "recovered")
+        self.assertEqual(self.invoke("task","show",result["run"])["tasks"]["0"]["retries"],2)
+
     def test_resume(self):
         worker = self.script("worker", """
 if r["phase"] == "join":

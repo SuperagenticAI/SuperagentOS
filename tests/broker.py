@@ -112,6 +112,35 @@ class Broker(unittest.TestCase):
             self.assertEqual(len(self.server.calls),2)
         self.assertNotIn(self.token,self.audit.read_text())
 
+    def test_framing(self):
+        import io
+        from email.message import Message
+        from unittest.mock import Mock
+        route = dict(self.routes["model"],requests=10,stream=True,stream_timeout=120)
+        with self.audit.open("a") as log, patch.object(broker.http.client,"HTTPSConnection") as conn:
+            for invalid in (dict(fields=["stream"]),dict(stream_timeout=0)):
+                with self.assertRaises(ValueError):
+                    broker.Policy({"model":dict(route,**invalid)},log,self.ca)
+            policy = broker.Policy({"model":route},log,self.ca)
+            for sep in (b"\n",b"\n\n"):
+                parts = [self.token[:20].encode(), self.token[20:].encode()]
+                reply = Mock(status=200,length=None,headers=Message())
+                reply.headers["Content-Type"]="text/event-stream"
+                reply.getheader.return_value="Identity"
+                reply.readline=io.BytesIO(b"data: "+parts[0]+sep+b"data: "+parts[1]+b"\n\n").readline
+                conn.return_value.getresponse.return_value=reply
+                received=[]
+                self.assertEqual(policy.call("model",b"{}",received.append)[0],502)
+                self.assertNotIn(parts[1],b"".join(received))
+                self.assertEqual(conn.call_args.kwargs["timeout"],120)
+            reply.read.return_value=b"x"
+            reply.length=1
+            self.assertEqual(policy.call("model",b"{}")[0],502)
+            reply.length=0
+            reply.headers["Transfer-Encoding"]="chunked"
+            reply.headers["Transfer-Encoding"]="chunked"
+            self.assertEqual(policy.call("model",b"{}")[0],502)
+
     def test_limits(self):
         route = self.routes["model"]
         config = {
@@ -125,6 +154,9 @@ class Broker(unittest.TestCase):
             response = connect.return_value.getresponse.return_value
             response.read.return_value = b"ok"
             response.status = 200
+            response.headers.get_all.return_value = []
+            response.getheader.return_value = "Identity"
+            response.length = 0
             def call(route, body=b"{}"):
                 return broker.Policy(config, log, self.ca).call(route, body)[0]
             for payload in (b'{"input":{"x":2,"x":3}}', b'{"model":"other"}',
@@ -151,6 +183,8 @@ class Broker(unittest.TestCase):
     def test_tunnel(self):
         name = os.environ["SAOS_TEST_INSTANCE"]
         policy = self.root / "policy.json"
+        self.routes["events"] = dict(self.routes["model"], stream=True, auth="x-api-key",
+                                     url=f"https://127.0.0.1:{self.server.server_port}/events")
         policy.write_text(json.dumps(self.routes))
         instance = Path(os.environ["SAOS_VM_HOME"]) / name
         with subprocess.Popen([sys.executable, "-I", "tools/broker.py", "--policy", policy,
@@ -166,13 +200,19 @@ class Broker(unittest.TestCase):
 test -z "$TEST_ROUTE_TOKEN"
 test "$(sudo -n sshd -T | grep ^permitlisten)" = "permitlisten none"
 if curl -kfsS --connect-timeout 3 --max-time 6 -d '{}' "https://10.0.2.2:$2/model"; then exit 1; fi
+events=$(printf '{}' | saos request events --stream --socket "$1")
+test "$events" = "data: first
+
+data: [DONE]"
 printf '{}' | saos request model --socket "$1"
 test "$(curl -s --unix-socket "$1" -o /dev/null -w '%{http_code}' -d '{}' http://localhost/v1/other)" = 403
 test "$(curl -s --unix-socket "$1" -o /dev/null -w '%{http_code}' http://localhost/v1/model)" = 501
 test "$(curl -s --unix-socket "$1" -o /dev/null -w '%{http_code}' -H 'Transfer-Encoding: chunked' -d '{}' http://localhost/v1/model)" = 400
 """, stdout=subprocess.PIPE, timeout=90, check=True)
+                self.assertEqual(self.server.stream, ({"stream":True},None,self.token))
+                print("PASS streamed SSE over restricted VM SSH tunnel")
                 self.assertEqual(json.loads(result.stdout), {"ok": True})
-                self.assertEqual(self.server.calls, [("/model", "Bearer " + self.token)])
+                self.assertEqual(self.server.calls, [("/events", None), ("/model", "Bearer " + self.token)])
                 self.assertNotIn(self.token, self.audit.read_text())
                 for event in ("http-400", "http-501"):
                     self.assertIn(event, self.audit.read_text())

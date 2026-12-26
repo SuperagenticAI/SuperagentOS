@@ -91,10 +91,10 @@ class Guest:
         # guest parses it, before the dynamic service account starts.
         code, _ = self.remote(
             "set -e; sudo -n install -d -m 0755 -o agent /opt/saos-app; "
-            "ulimit -v 524288; timeout 90 python3 -I - install; "
+            "(ulimit -v 524288; timeout 90 python3 -I - install); "
             "sudo -n chown -R root:root /opt/saos-app; "
             "sudo -n unlink /opt/candidate; "
-            "printf '%s\\n' '#!/bin/sh' 'exec /opt/saos-app/tree/candidate' | "
+            "printf '%s\\n' '#!/bin/sh' 'exec /opt/saos-app/tree/candidate \"$@\"' | "
             "sudo -n tee /opt/candidate >/dev/null; sudo -n chmod 0555 /opt/candidate",
             PROJECT_TOOL.read_bytes(), timeout=120)
         if code:

@@ -21,7 +21,7 @@ Builder machine                 Private QA controller         Fresh test VM
 ```
 
 [tools/qa.py](../tools/qa.py) runs on a dedicated Linux controller. Use
-reviewed, pinned copies of it, `service.py`, `evidence.py`, [tools/vm.py](../tools/vm.py) and
+reviewed, pinned copies of it, `project.py`, `service.py`, `evidence.py`, [tools/vm.py](../tools/vm.py) and
 [tools/seed.py](../tools/seed.py) from the
 same trusted revision. No QA controller or acceptance suite is installed in
 the guest. A source PR can change public tests in this repository. Those
