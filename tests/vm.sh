@@ -64,6 +64,7 @@ echo "PASS AXBench log retrieval and checkpoint recovery"
 "$launcher" down large
 start small second --network restricted
 SAOS_TEST_INSTANCE=small python3 tests/broker.py -v
+SAOS_TEST_INSTANCE=small python3 tests/mcpfs.py Projection.test_guest -v
 "$launcher" ssh small bash -se < tests/overlay.sh
 "$launcher" ssh small test ! -e /work/persisted
 bash tests/interrupt.sh

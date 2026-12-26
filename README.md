@@ -53,6 +53,8 @@ files. The [launcher guide](docs/vm.md) covers storage, trust and recovery.
 - **[The host broker](docs/broker.md)** supports approved HTTPS operations,
   host-held credentials, persistent allowances and opt-in event streaming.
 
+- **[MCP filesystem](docs/mcpfs.md)** exposes approved external tools as commands
+  and resources and skills as files under `/mcp` in an opt-in read-only mount.
 - **[MCP, HTTP and A2A](docs/interfaces.md)** expose a small set of opt-in,
   local machine operations. The CLI works without starting a server.
 - **[Persistent memory](docs/experience.md)** stores notes on the installed

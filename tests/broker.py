@@ -26,6 +26,26 @@ class Endpoint(BaseHTTPRequestHandler):
         auth = self.headers.get("Authorization")
         self.server.calls.append((self.path, auth))
         body = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.path == "/mcp":
+            req = json.loads(body)
+            method = req["method"]
+            if method != "initialize" and self.headers.get("Mcp-Session-Id") != "fixture":
+                return self.send_error(403)
+            if method == "notifications/initialized":
+                self.send_response(202)
+                self.end_headers()
+                return
+            self.send_response(200)
+            if method == "initialize":
+                self.send_header("Mcp-Session-Id","fixture")
+                self.send_header("Content-Type","application/json")
+                self.end_headers()
+                self.wfile.write(b'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25"}}')
+            else:
+                self.send_header("Content-Type","text/event-stream")
+                self.end_headers()
+                self.wfile.write(b'data: {"jsonrpc":"2.0","id":2,"result":{"structuredContent":{"sum":3}}}\n\n')
+            return
         if self.path in ("/events", "/leak"):
             self.server.stream = (json.loads(body), self.headers.get("anthropic-version"),
                                   self.headers.get("x-api-key"))
@@ -66,6 +86,20 @@ class Broker(unittest.TestCase):
                                   credential="TEST_ROUTE_TOKEN", requests=1)
                        for name in ("model", "redirect", "reflect")}
         self.audit = self.root / "host.jsonl"
+
+    def test_https_mcp(self):
+        import mcp_proxy
+        import broker as transport
+        routes = {"demo":dict(url=f"https://127.0.0.1:{self.server.server_port}/mcp",
+                             credential="TEST_ROUTE_TOKEN", requests=2, tools={"sum":"read"})}
+        with self.audit.open("a") as log:
+            proxy = mcp_proxy.Proxy(routes,log,self.ca)
+            with transport.vm.wall_timeout(10):
+                code, data = proxy.call("demo", b'{"op":"call","name":"sum","arguments":{"a":3}}')
+            self.assertEqual(code,200)
+            self.assertEqual(json.loads(data)["structuredContent"], {"sum":3})
+        self.assertNotIn(self.token,self.audit.read_text())
+        self.assertEqual(self.server.calls,[("/mcp","Bearer "+self.token)]*3)
 
     def test_policy(self):
         with self.audit.open("w") as log:

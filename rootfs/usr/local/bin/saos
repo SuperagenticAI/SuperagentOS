@@ -23,6 +23,7 @@ def main():
     import request
     import workspaces
     import memory
+    import mcpfs
     import tasks
 
     commands = parser.add_subparsers(dest="command", required=True)
@@ -33,9 +34,10 @@ def main():
     execution.configure(commands)
     interfaces.configure(commands)
     request.configure(commands)
+    mcpfs.configure(commands)
     workspaces.configure(commands)
     args = parser.parse_args()
-    handlers = {"logs": execution.prune, "memory": memory.memory, "task": tasks.task,
+    handlers = {"mcpfs": mcpfs.handle, "logs": execution.prune, "memory": memory.memory, "task": tasks.task,
                 "workspace": workspaces.handle, "checkpoint": workspaces.handle,
                 "exec": execution.execute, "output": execution.output, "trace": execution.export,
                 "request": request.handle, "context": interfaces.read_context,

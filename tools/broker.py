@@ -340,22 +340,37 @@ def tunnel(folder, source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--instance", required=True, type=Path, help="private VM state directory")
+    location = parser.add_mutually_exclusive_group(required=True)
+    location.add_argument("--instance", type=Path, help="private VM state directory")
+    location.add_argument("--listen", type=Path, help="private host Unix socket for MCP forwarding")
+    parser.add_argument("--mcp", action="store_true", help="serve only host-approved MCP operations")
     parser.add_argument("--policy", type=Path, required=True)
     parser.add_argument("--audit", type=Path, required=True)
     parser.add_argument("--ca", type=Path, help="trusted provider CA file")
     parser.add_argument("--vsock-port", type=int, help="Linux host port, requires a VM CID")
     args = parser.parse_args()
-    folder = args.instance
+    folder = args.instance or args.listen.parent
     if folder.is_symlink() or folder.stat().st_uid != os.getuid() or folder.stat().st_mode & 0o077:
-        raise ValueError("insecure instance directory")
-    info = json.loads((folder / "instance.json").read_bytes())
-    if info.get("network") != "restricted":
-        raise ValueError("create a VM with --network restricted")
+        raise ValueError("insecure state directory")
+    if args.instance:
+        info = json.loads((folder / "instance.json").read_bytes())
+        if info.get("network") != "restricted":
+            raise ValueError("create a VM with --network restricted")
+    elif not args.mcp or args.vsock_port:
+        raise ValueError("local sockets require MCP mode without VSOCK")
     with contextlib.ExitStack() as stack:
         log = stack.enter_context(args.audit.open("a"))
-        policy = Policy(parse(args.policy.read_bytes()), log, args.ca)
-        if args.vsock_port is not None:
+        factory = Policy
+        if args.mcp:
+            from mcp_proxy import Proxy
+            factory = Proxy
+        policy = factory(parse(args.policy.read_bytes()), log, args.ca)
+        if args.listen:
+            server = stack.enter_context(Server(str(args.listen), Handler))
+            server.cid = None
+            stack.callback(args.listen.unlink, missing_ok=True)
+            location, proc = {"socket": str(args.listen)}, None
+        elif args.vsock_port is not None:
             if not info.get("cid") or not 1024 <= args.vsock_port <= 2**32 - 2:
                 raise ValueError("requires --vsock-cid at VM creation and a valid port")
             server = stack.enter_context(Vsock((socket.VMADDR_CID_ANY, args.vsock_port), Handler))
