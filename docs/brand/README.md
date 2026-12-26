@@ -13,11 +13,11 @@ the `>_` prompt. The OS runs independently of either project.
 
 ## From boot to Agent Space
 
-![Example hardware console and interactive SSH session](terminal.svg)
+![Example hardware console and interactive SSH session](terminal.png)
 
 These examples use a development version, sample address and sample fingerprint.
 Compare the full fingerprint on your own trusted local monitor before accepting
-an SSH key. The terminal frames are illustrations. The OS remains headless.
+an SSH key. The [terminal frames](terminal.svg) are illustrations. The OS remains headless.
 
 1. GRUB prints the same ASCII mark and tagline on the live installer, VM and
    installed disk. Boot continues immediately with diagnostics visible.

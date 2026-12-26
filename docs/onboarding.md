@@ -78,7 +78,7 @@ are needed for these pins. Each wheel environment uses Debian Python 3.13
 and its pip wheel with indexes and dependency resolution disabled, followed
 by `pip check`.
 
-The [package lock](https://github.com/SuperagenticAI/SuperagentOS/blob/2727b272603263f26f2ec12a132f70968fa30d4c/rootfs/usr/local/lib/superagentos/packages.json) records
+The [package lock](../rootfs/usr/local/lib/superagentos/packages.json) records
 exact HTTPS locations, lengths and SHA-512 for native archives or SHA-256
 for every wheel. The lock checks bytes against the chosen releases. Review
 publishers, dependencies, licenses and updates separately. The OS license

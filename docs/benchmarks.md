@@ -30,11 +30,10 @@ provider login or model response is included in the first-file time.
 The readback checks a known result on a trusted test VM. Independent
 verification of a submitted program uses a [separate controller](verification.md).
 
-[Raw measurements](data/0.6.0-first-result.json) ·
-[Benchmark job](https://github.com/SuperagenticAI/SuperagentOS/actions/runs/51988130834) ·
-[Image revision](https://github.com/SuperagenticAI/SuperagentOS/commit/2727b272603263f26f2ec12a132f70968fa30d4c)
+[Raw first-file timings](data/0.6.0-first-result.json) ·
+[Image measurements and provenance](data/0.6.0-build.json)
 
-An [earlier trial](https://github.com/SuperagenticAI/SuperagentOS/actions/runs/51986821007)
+An [earlier trial](data/0.6.0-excluded-trials.json)
 switched from KVM to software emulation after the first guest and timed out
 during client setup. We excluded that entire run, applied the image builder's
 KVM access rule and checked every recorded accelerator before calculating this median.
@@ -44,7 +43,7 @@ KVM access rule and checked every recorded accelerator before calculating this m
 Use an AMD64 Linux host with [QEMU and UEFI firmware](quickstart.md#prepare-the-host).
 Check the archive and extract `saos-vm-linux.tar.gz` as described in the
 [first VM guide](quickstart.md#download-and-check-the-image). From a checkout
-containing the [measurement script](https://github.com/SuperagenticAI/SuperagentOS/blob/3e02b53c90ed8c07b74675e9c598096a6930ad65/bench/first_result.py),
+containing the [measurement script](../bench/first_result.py),
 run the following, substituting the path to your launcher.
 
 ```sh
@@ -73,7 +72,7 @@ python3 bench/first_result.py --launcher /path/to/saos-vm --superqode > client.j
 
 ## Boot readiness on AMD64 and ARM64
 
-The [image build](https://github.com/SuperagenticAI/SuperagentOS/actions/runs/51977826544)
+The [image build](../.github/workflows/iso.yml)
 used two virtual CPUs and 3 GiB of RAM per guest. The launcher starts its
 timer at QEMU launch. It stops after an authenticated SSH command confirms
 passwordless sudo and a writable `/work`. The host has already checked the

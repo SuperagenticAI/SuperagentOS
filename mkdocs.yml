@@ -8,6 +8,7 @@ edit_uri: ""
 copyright: Copyright &copy; 2026 Superagentic AI
 theme:
   name: material
+  custom_dir: overrides
   icon:
     repo: fontawesome/brands/github
   logo: brand/superagentos.svg
@@ -35,6 +36,8 @@ theme:
     - search.suggest
     - search.highlight
     - content.code.copy
+hooks:
+  - tools/docs_links.py
 plugins:
   - search
 markdown_extensions:
@@ -54,6 +57,7 @@ validation:
     unrecognized_links: warn
 nav:
   - Overview: index.md
+  - Why SuperagentOS: why.md
   - Get started:
       - First Linux VM: quickstart.md
       - Set up Agent Space: onboarding.md

@@ -1,0 +1,165 @@
+{
+  "version": "0.6.0",
+  "image_revision": "2727b272603263f26f2ec12a132f70968fa30d4c",
+  "first_result_probe_revision": "3e02b53c90ed8c07b74675e9c598096a6930ad65",
+  "runs": {
+    "images": 51977826544,
+    "first_result": 51988130834,
+    "excluded": 51986821007
+  },
+  "omitted_fields": [
+    "samples[].port"
+  ],
+  "images": {
+    "amd64": {
+      "base_bytes": 347209728,
+      "iso_bytes": 388829184,
+      "ready_definition": "QEMU launch to authenticated SSH, sudo and writable /work",
+      "samples": [
+        {
+          "run": "first",
+          "name": "large",
+          "arch": "amd64",
+          "accelerator": "kvm",
+          "ready_seconds": 9.458,
+          "disk_gib": 20,
+          "sha256": "bb9ae79a412447a430d712a9167b74497c8435d5d7114d9fe5749bd6f1abd9aa",
+          "ram_used_bytes": 297086976,
+          "work_total_bytes": 20892229632,
+          "work_used_bytes": 684351488
+        },
+        {
+          "run": "second",
+          "name": "small",
+          "arch": "amd64",
+          "accelerator": "kvm",
+          "ready_seconds": 9.414,
+          "disk_gib": 8,
+          "sha256": "bb9ae79a412447a430d712a9167b74497c8435d5d7114d9fe5749bd6f1abd9aa",
+          "ram_used_bytes": 287690752,
+          "work_total_bytes": 8216678400,
+          "work_used_bytes": 684351488
+        },
+        {
+          "run": "restart",
+          "name": "large",
+          "arch": "amd64",
+          "accelerator": "kvm",
+          "ready_seconds": 7.351,
+          "disk_gib": 20,
+          "sha256": "bb9ae79a412447a430d712a9167b74497c8435d5d7114d9fe5749bd6f1abd9aa",
+          "ram_used_bytes": 293756928,
+          "work_total_bytes": 20892229632,
+          "work_used_bytes": 684695552
+        }
+      ],
+      "log_probe": {
+        "arch": "x86_64",
+        "os": "SuperagentOS 0.6.0",
+        "workload_sha256": "b6e9778707e796785577038936e81d18d83660b74c366f21fd82c95499570394",
+        "driver_sha256": null,
+        "runs": [
+          {
+            "mode": "plain",
+            "context_bytes": 204827,
+            "time_ms": 25.41,
+            "restore_ms": 0.32,
+            "restored": true,
+            "found": true
+          },
+          {
+            "mode": "filtered",
+            "context_bytes": 27,
+            "time_ms": 26.42,
+            "restore_ms": 0.33,
+            "restored": true,
+            "found": true
+          },
+          {
+            "mode": "saos",
+            "context_bytes": 939,
+            "time_ms": 421.39,
+            "restore_ms": 137.16,
+            "restored": true,
+            "found": true
+          }
+        ]
+      }
+    },
+    "arm64": {
+      "base_bytes": 341245952,
+      "iso_bytes": 404490240,
+      "ready_definition": "QEMU launch to authenticated SSH, sudo and writable /work",
+      "samples": [
+        {
+          "run": "first",
+          "name": "large",
+          "arch": "arm64",
+          "accelerator": "tcg",
+          "ready_seconds": 123.251,
+          "disk_gib": 20,
+          "sha256": "256fc790a2f854daf086b0c88286746373bb75cf00c3ddc0de70d5ac65ce9249",
+          "ram_used_bytes": 156999680,
+          "work_total_bytes": 20892229632,
+          "work_used_bytes": 746045440
+        },
+        {
+          "run": "second",
+          "name": "small",
+          "arch": "arm64",
+          "accelerator": "tcg",
+          "ready_seconds": 123.63,
+          "disk_gib": 8,
+          "sha256": "256fc790a2f854daf086b0c88286746373bb75cf00c3ddc0de70d5ac65ce9249",
+          "ram_used_bytes": 151404544,
+          "work_total_bytes": 8216678400,
+          "work_used_bytes": 746045440
+        },
+        {
+          "run": "restart",
+          "name": "large",
+          "arch": "arm64",
+          "accelerator": "tcg",
+          "ready_seconds": 113.789,
+          "disk_gib": 20,
+          "sha256": "256fc790a2f854daf086b0c88286746373bb75cf00c3ddc0de70d5ac65ce9249",
+          "ram_used_bytes": 154128384,
+          "work_total_bytes": 20892229632,
+          "work_used_bytes": 746389504
+        }
+      ],
+      "log_probe": {
+        "arch": "aarch64",
+        "os": "SuperagentOS 0.6.0",
+        "workload_sha256": "b6e9778707e796785577038936e81d18d83660b74c366f21fd82c95499570394",
+        "driver_sha256": null,
+        "runs": [
+          {
+            "mode": "plain",
+            "context_bytes": 204827,
+            "time_ms": 1545.01,
+            "restore_ms": 12.68,
+            "restored": true,
+            "found": true
+          },
+          {
+            "mode": "filtered",
+            "context_bytes": 27,
+            "time_ms": 1633.52,
+            "restore_ms": 11.54,
+            "restored": true,
+            "found": true
+          },
+          {
+            "mode": "saos",
+            "context_bytes": 941,
+            "time_ms": 23738.91,
+            "restore_ms": 7455.91,
+            "restored": true,
+            "found": true
+          }
+        ]
+      }
+    }
+  }
+}

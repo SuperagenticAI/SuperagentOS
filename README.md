@@ -2,38 +2,55 @@
 
 <p align="center">
   <a href="docs/quickstart.md"><strong>Start a VM</strong></a> &nbsp; · &nbsp;
-  <a href="docs/index.md">Documentation</a> &nbsp; · &nbsp;
-  <a href="docs/architecture.md">Architecture</a> &nbsp; · &nbsp;
-  <a href="docs/invoicing.md">Run the example</a> &nbsp; · &nbsp;
-  <a href="https://github.com/SuperagenticAI/SuperagentOS/actions/workflows/iso.yml">Builds</a>
+  <a href="#documentation">Documentation</a> &nbsp; · &nbsp;
+  <a href="docs/why.md">Why SuperagentOS</a> &nbsp; · &nbsp;
+  <a href="docs/benchmarks.md">Benchmarks</a> &nbsp; · &nbsp;
+  <a href="https://github.com/SuperagenticAI/SuperagentOS/releases">Releases</a>
 </p>
 
 # SuperagentOS
 
-SuperagentOS is a headless Linux distribution for coding agents. Give an agent
-a machine over SSH and it can install packages, write code, run services and
-pick up a task after a reboot. You choose the model and the software that drives it.
+Give a coding agent root access on a computer of its own. SuperagentOS is a
+headless Linux distribution where an agent can install packages, write code
+and resume unfinished work after a reboot.
 
-A project lives in an **Agent Space** under `/work`. The `saos` CLI records
-command output, changes to files and the progress of recursive tasks. When
-an agent hands over a build, a separate QA machine can test those exact bytes
-against expectations the agent cannot edit.
+| [First Python result](docs/benchmarks.md) | AMD64 VM image | [Architectures](docs/build.md) | [Project license](LICENSE) |
+| :---: | :---: | :---: | :---: |
+| **9.025 s** | **331.1 MiB** | **AMD64 + ARM64** | **Apache 2.0** |
 
-| SuperagentOS 0.6.0 | System details |
-| :--- | :--- |
-| **Images** | UEFI installer ISO and preinstalled QCOW2 for AMD64 and ARM64 |
-| **System** | Debian 13, systemd, ext4, APT, wired DHCP, firewall and key-only SSH |
-| **Included** | Bash, Python 3, Git, GitHub CLI, tmux, Make, jq, curl and ripgrep |
-| **Optional** | Codex, Claude Code, Antigravity CLI, Grok Build, SuperQode, uv and Monty |
+Median time from launch to a checked file on five fresh AMD64 KVM guests with
+the image already downloaded. Client setup, login to a provider and inference
+are separate. [See the five trials](docs/benchmarks.md).
 
-The base image runs without a desktop, container runtime, model server or
-vendor account. It has no dependency on the SuperQode repository.
+![The optional saos setup terminal showing five unchecked clients and ACP search](docs/brand/setup-terminal.png)
+
+Use an external agent over SSH immediately or choose clients with `saos setup`.
+[Read the founder story](docs/why.md) · [Run SuperQode](docs/agents.md#use-superqode-in-a-dedicated-vm)
+
+## Why a dedicated OS?
+
+A container with a volume can keep files. An Ubuntu VM gives you a whole
+machine. SuperagentOS comes with a common way for agents to manage the work
+that lives on that machine.
+
+- **[Agent Spaces](docs/primitives.md)** keep projects under `/work`. Save a checkpoint and fork a separate working tree for each worker.
+- **[Persistent memory](docs/experience.md#store-a-result-with-its-dependencies)** survives a checkout restore. Notes bound to changed files are withheld.
+- **[Recursive tasks](docs/experience.md)** record completed work and captured files so a parent can resume an interrupted run.
+- **[Independent QA](docs/verification.md)** tests the submitted build in a fresh VM. The controller keeps the suite, expected answers and signing key separate.
+
+> **We cut power halfway through a task.** One worker had finished and another
+> was still running. After reboot, `saos task resume` reused the completed
+> worker’s file and ran the unfinished work again.
+> [See the recovery test](tests/interrupt.sh).
+
+## Start a Linux VM
 
 > **Use a dedicated machine.** The `agent` account has unrestricted passwordless
 > sudo. Anyone with its SSH key controls the guest and can read its local
 > secrets. Keep personal data, signing keys and private acceptance tests elsewhere.
 
-## Start a Linux VM
+The `saos-vm` launcher targets Linux with QEMU. On a Mac, including Apple
+Silicon, use SSH to a Linux host. Native macOS launch is untested.
 
 On a Linux host with Python 3.11+, [install QEMU and the UEFI firmware](docs/quickstart.md#prepare-the-host).
 Choose the matching 0.6.0 archive from [GitHub Releases](https://github.com/SuperagenticAI/SuperagentOS/releases)
@@ -94,12 +111,20 @@ computer, read the [hardware checklist](docs/hardware.md) before using the
 
 ## Bring your own intelligence
 
+| SuperagentOS 0.6.0 | System details |
+| :--- | :--- |
+| **Images** | UEFI installer ISO and preinstalled QCOW2 for AMD64 and ARM64 |
+| **System** | Debian 13, systemd, ext4, APT, wired DHCP, firewall and key-only SSH |
+| **Included** | Bash, Python 3, Git, GitHub CLI, tmux, Make, jq, curl and ripgrep |
+| **Optional** | Codex, Claude Code, Antigravity CLI, Grok Build, SuperQode, uv and Monty |
+
+The base image runs without a desktop, container runtime, model server or
+vendor account. It has no dependency on the SuperQode repository.
+
 An external agent can use SSH immediately. To run a client inside the guest,
 open an interactive SSH session and type `saos setup`. Select any combination
 of clients or press Enter to skip. The terminal shows a plan before downloading
 anything. Sign in through the selected client or [map a credential](docs/onboarding.md#choose-access).
-
-![The optional saos setup terminal showing five unchecked clients and ACP search](docs/brand/setup-terminal.png)
 
 [Console and SSH preview](docs/brand/README.md) · [Pinned downloads](docs/onboarding.md#automate-the-same-plan) · [Run SuperQode](docs/agents.md#use-superqode-in-a-dedicated-vm) · [Client login commands](docs/agents.md) · [Host-held credentials](docs/broker.md)
 
@@ -121,17 +146,12 @@ sees the inputs it receives. A completed task only reports that the worker
 finished. [Independent verification](docs/verification.md) binds a verdict to
 the submitted artifact, image and test suite.
 
-## Measured on the 0.6.0 images
-
-On one AMD64 KVM runner, five fresh VMs took a median of **9.025 seconds**
-from `saos-vm up` to a checked Python output file with the template already
-downloaded. [See every trial, the ARM64 boot measurements and the reproduction steps](docs/benchmarks.md).
-This timing excludes optional client setup, authentication and model inference.
-
 ## Documentation
 
 | I want to | Guide |
 | :--- | :--- |
+| Learn the design | [Founder story](docs/why.md) · [Architecture](docs/architecture.md) · [Benchmarks](docs/benchmarks.md) |
+| Boot a machine | [Linux VM](docs/quickstart.md) · [Hardware checklist](docs/hardware.md) · [Installer](docs/installation.md) |
 | Manage a persistent machine | [VM lifecycle](docs/vm.md) · [Troubleshooting](docs/troubleshooting.md) |
 | Inspect output or recover a project | [Commands and checkpoints](docs/primitives.md) · [CLI reference](docs/cli.md) |
 | Connect my own worker | [Recursive task contract](docs/experience.md) · [Memory and stale inputs](docs/experience.md#store-a-result-with-its-dependencies) |
@@ -139,7 +159,7 @@ This timing excludes optional client setup, authentication and model inference.
 | Check a release independently | [Private QA](docs/verification.md) · [GitHub Actions example](examples/private-qa.yml) |
 | Build the operating system | [Build instructions](docs/build.md) · [Test coverage](docs/validation.md) · [Engineering milestones](docs/milestones.md) |
 
-The [Markdown documentation](docs/index.md) also builds as a
+These Markdown guides also build as a
 [searchable GitHub Pages site](DOCUMENTATION.md).
 
 ## License and provenance

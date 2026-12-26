@@ -10,6 +10,11 @@ RAM. Its `agent` account can become root without a password. Use a dedicated
 VM on a Linux host you control. QEMU user networking permits outgoing connections,
 including access to some host services. Keep unrelated secrets off the guest.
 
+**Using a Mac?** The launcher targets Linux hosts. From macOS, including
+Apple Silicon, connect to a Linux host over SSH and run the host commands
+there. ARM64 describes the guest architecture. Native macOS launch with
+HVF has not been tested.
+
 ## Prepare the host
 
 Use Python 3.11 or newer. On Debian 13, install the common tools and then
@@ -91,7 +96,7 @@ the guest host key using its serial console. Wait for the JSON response to
 `up`. The last command opens an interactive Bash session as `agent`. Automated
 SSH commands skip the greeting so programs can read stdout directly.
 
-![Illustration of the hardware console and the interactive SSH prompt](brand/terminal.svg)
+![Illustration of the hardware console and the interactive SSH prompt](brand/terminal.png)
 
 The illustration uses a sample address and fingerprint. The launcher handles
 SSH for the VM. On real hardware, compare the full fingerprint on your own

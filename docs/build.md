@@ -61,7 +61,7 @@ Expect software emulation to take considerably longer.
 
 ## GitHub Actions
 
-[Build and boot](https://github.com/SuperagenticAI/SuperagentOS/blob/2727b272603263f26f2ec12a132f70968fa30d4c/.github/workflows/iso.yml) runs on pushes to main, version tags,
+[Build and boot](../.github/workflows/iso.yml) runs on pushes to main, version tags,
 pull requests and manual dispatch. Each architecture has its own runner and
 artifact. Upload requires template identity checks, independent overlays,
 root growth, two consecutive installer boots, installation, disk-only boot,
@@ -73,7 +73,7 @@ CI additionally tests the pinned Monty runtime and runs Codex with an offline mo
 
 ## License and provenance
 
-Original files are Apache-2.0. See [LICENSE](https://github.com/SuperagenticAI/SuperagentOS/blob/2727b272603263f26f2ec12a132f70968fa30d4c/LICENSE) and [NOTICE](https://github.com/SuperagenticAI/SuperagentOS/blob/2727b272603263f26f2ec12a132f70968fa30d4c/NOTICE).
+Original files are Apache-2.0. See [LICENSE](../LICENSE) and [NOTICE](../NOTICE).
 Included Debian packages retain their own terms. Keep the manifest and meet
 corresponding-source and notice requirements before redistributing binaries.
 The recipe uses signed Debian archives and a checksum-pinned keyring. The ISO and

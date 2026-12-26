@@ -14,9 +14,9 @@ SuperagentOS 0.6.0 &nbsp; / &nbsp; AMD64 + ARM64
 
 # The Agent Operating System for *Recursive Intelligence.*
 
-SuperagentOS gives a coding agent its own persistent Linux machine. Connect over SSH, delegate parts of a project to workers and verify the build on a separate machine.
+Give a coding agent root access on its own Linux machine. If a task is interrupted, the agent can resume after reboot and reuse the work it already finished.
 
-[Start a Linux VM](quickstart.md) [See the architecture](architecture.md)
+[Start a Linux VM](quickstart.md) [Why SuperagentOS](why.md)
 
 </div>
 <div class="sa-shell" markdown="1">
@@ -75,6 +75,12 @@ Hand the candidate to a private QA controller. Learn what the agent sees and how
 
 </div>
 </div>
+
+## What happened when we cut power
+
+One worker had finished and a second was still running. After reboot, the parent reused the completed worker’s file and resumed the pending task. [See the recovery test and first-boot measurements](benchmarks.md).
+
+[How SuperagentOS works](architecture.md) · [Use SuperQode](agents.md#use-superqode-in-a-dedicated-vm)
 
 ## A project that survives a reboot
 

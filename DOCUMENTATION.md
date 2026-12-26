@@ -26,6 +26,9 @@ from the directory containing `index.html`.
 
 ## Publish on GitHub Pages
 
+The [pull request check](.github/workflows/docs-check.yml) builds the site in
+strict mode with read-only repository permissions. It cannot publish to Pages.
+
 The [publication workflow](.github/workflows/docs.yml) runs only on manual
 dispatch from `main`. A push, pull request or OS release never deploys the
 site. The job uploads only `site/`. It does not build an OS image.
@@ -42,7 +45,7 @@ site. The job uploads only `site/`. It does not build an OS image.
    terminal images, search for `recursive` and open the hardware checklist.
 4. Once the address is stable, add it to the repository description and
    README. The workflow reads the deployed base URL from Pages for the
-   sitemap, canonical links and error page. For a custom domain, configure
+   sitemap, canonical links, error page and the [social card](docs/brand/launch.png). For a custom domain, configure
    DNS and HTTPS in Pages settings before running the workflow again.
 
 The site uses relative URLs so it can live under a repository path. To
@@ -53,7 +56,10 @@ dispatch the workflow again.
 
 - Add each new guide to the navigation. Link guides with relative `.md`
   paths so links work in the checkout and on the site. Link files outside
-  `docs/` to a reviewed GitHub revision and refresh those pins at release.
+  `docs/` with relative paths such as `../tools/qa.py`. The [link hook](tools/docs_links.py)
+  checks those paths and builds GitHub links. Pages uses `main` until the tag
+  matching `VERSION` is in the history of `main`, then pins the links to that tag.
+  To preview the tagged links locally set `SAOS_SOURCE_REF=v0.6.0` for the build.
 - Check command examples against the matching OS version. Label host,
   guest and QA commands separately. Use synthetic data in screenshots.
 - Keep [console illustrations](docs/brand/README.md) distinct from CLI

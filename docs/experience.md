@@ -7,7 +7,7 @@ guest belong to the same trust domain.
 
 ## Try a recursive task
 
-Copy [the example worker](https://github.com/SuperagenticAI/SuperagentOS/blob/2727b272603263f26f2ec12a132f70968fa30d4c/examples/sum-worker.py) to `/work/sum-worker.py`
+Copy [the example worker](../examples/sum-worker.py) to `/work/sum-worker.py`
 on the guest, then run the following commands.
 
 ```sh

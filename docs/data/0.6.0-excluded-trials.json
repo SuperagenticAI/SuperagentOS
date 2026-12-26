@@ -1,0 +1,56 @@
+{
+  "run": 51986821007,
+  "reason": "Accelerator changed after first guest. Subsequent optional client check timed out.",
+  "samples": [
+    {
+      "arch": "amd64",
+      "accelerator": "kvm",
+      "sha256": "bb9ae79a412447a430d712a9167b74497c8435d5d7114d9fe5749bd6f1abd9aa",
+      "disk_gib": 8,
+      "ready_seconds": 8.497,
+      "launcher_seconds": 9.01,
+      "result_seconds": 10.519,
+      "result": "5050"
+    },
+    {
+      "arch": "amd64",
+      "accelerator": "tcg",
+      "sha256": "bb9ae79a412447a430d712a9167b74497c8435d5d7114d9fe5749bd6f1abd9aa",
+      "disk_gib": 8,
+      "ready_seconds": 67.862,
+      "launcher_seconds": 68.368,
+      "result_seconds": 79.048,
+      "result": "5050"
+    },
+    {
+      "arch": "amd64",
+      "accelerator": "tcg",
+      "sha256": "bb9ae79a412447a430d712a9167b74497c8435d5d7114d9fe5749bd6f1abd9aa",
+      "disk_gib": 8,
+      "ready_seconds": 65.884,
+      "launcher_seconds": 66.286,
+      "result_seconds": 76.738,
+      "result": "5050"
+    },
+    {
+      "arch": "amd64",
+      "accelerator": "tcg",
+      "sha256": "bb9ae79a412447a430d712a9167b74497c8435d5d7114d9fe5749bd6f1abd9aa",
+      "disk_gib": 8,
+      "ready_seconds": 66.821,
+      "launcher_seconds": 67.22,
+      "result_seconds": 77.767,
+      "result": "5050"
+    },
+    {
+      "arch": "amd64",
+      "accelerator": "tcg",
+      "sha256": "bb9ae79a412447a430d712a9167b74497c8435d5d7114d9fe5749bd6f1abd9aa",
+      "disk_gib": 8,
+      "ready_seconds": 68.895,
+      "launcher_seconds": 69.404,
+      "result_seconds": 79.924,
+      "result": "5050"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block extrahead %}
+  {{ super() }}
+  {% if config.site_url and page and page.canonical_url %}
+    {% set title = config.site_name if page.is_homepage else page.title ~ ' | ' ~ config.site_name %}
+    {% set description = page.meta.description or config.site_description %}
+    {% set image = config.site_url.rstrip('/') ~ '/brand/launch.png' %}
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ config.site_name | e }}">
+    <meta property="og:url" content="{{ page.canonical_url | e }}">
+    <meta property="og:title" content="{{ title | e }}">
+    <meta property="og:description" content="{{ description | e }}">
+    <meta property="og:image" content="{{ image | e }}">
+    <meta property="og:image:alt" content="SuperagentOS, the Agent Operating System for Recursive Intelligence">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ title | e }}">
+    <meta name="twitter:description" content="{{ description | e }}">
+    <meta name="twitter:image" content="{{ image | e }}">
+  {% endif %}
+{% endblock %}

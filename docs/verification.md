@@ -11,9 +11,9 @@ machine is insufficient.
 
 ![Verification control flow for a builder, QA controller and fresh VM](brand/verification.svg)
 
-[tools/qa.py](https://github.com/SuperagenticAI/SuperagentOS/blob/2727b272603263f26f2ec12a132f70968fa30d4c/tools/qa.py) runs on a dedicated Linux controller. Use
-reviewed, pinned copies of it, `project.py`, `service.py`, `evidence.py`, [tools/vm.py](https://github.com/SuperagenticAI/SuperagentOS/blob/2727b272603263f26f2ec12a132f70968fa30d4c/tools/vm.py) and
-[tools/seed.py](https://github.com/SuperagenticAI/SuperagentOS/blob/2727b272603263f26f2ec12a132f70968fa30d4c/tools/seed.py) from the
+[tools/qa.py](../tools/qa.py) runs on a dedicated Linux controller. Use
+reviewed, pinned copies of it, `project.py`, `service.py`, `evidence.py`, [tools/vm.py](../tools/vm.py) and
+[tools/seed.py](../tools/seed.py) from the
 same trusted revision. No QA controller or acceptance suite is installed in
 the guest. A source PR can change public tests in this repository. Those
 tests only exercise the infrastructure. The private suite has an independent
@@ -104,7 +104,7 @@ status issuer and release only the tested bytes.
 
 ## Optional GitHub integration
 
-[examples/private-qa.yml](https://github.com/SuperagenticAI/SuperagentOS/blob/2727b272603263f26f2ec12a132f70968fa30d4c/examples/private-qa.yml) is a manual dispatch
+[examples/private-qa.yml](../examples/private-qa.yml) is a manual dispatch
 template. The normal image workflow uses **public synthetic fixtures only**.
 
 1. Create a separate private QA repository. Limit access to QA maintainers,
