@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Publish verified 0.6.0 assets
+on: workflow_dispatch
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'SuperagenticAI/SuperagentOS' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Retrieve verified media and source archive metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          rev=9164faddeae1da4b20d9055f873d030cc5bb17d7
+          test "$(gh api "$api/actions/runs/52015015017" --jq '.head_sha + "-" + .conclusion')" = "$rev-success"
+          test "$(gh api "$api/releases/498967820" --jq '[.tag_name,.target_commitish,(.draft|tostring)]|join(" ")')" = "v0.6.0 $rev true"
+          gh api "$api/actions/artifacts/17938242757/zip" > superagentos-0.6.0-amd64.zip
+          gh api "$api/actions/artifacts/17941760281/zip" > superagentos-0.6.0-arm64.zip
+          blob() { gh api -H 'Accept: application/vnd.github.raw+json' "$api/git/blobs/$1"; }
+          blob 11711c2316b3781fe33463d41946ceb66e91d9b7 > superagentos-0.6.0-source.tar.gz
+          blob 2c4c87e27637e9f4a82601831a3f397cdb77d1ac > layout.z
+          blob ef607cdc1844e2fbb726b0831063d4be09502cac > inventory.json
+          sha256sum -c <<'INPUTS'
+          04df9e1c52d7a927aa1e5754c83694ef4b81fd5fb4a9ca7d03b9b66652a0ba4f  layout.z
+          783470f5913a491681dd8796a04f14694c63b06db0b6a9e327bcdfd021549c8c  inventory.json
+          INPUTS
+      - name: Restore Debian source files into the verified ZIP layout
+        shell: python
+        run: |
+          import concurrent.futures, hashlib, json, os, subprocess, zlib
+          from pathlib import Path
+          with open("superagentos-0.6.0-debian-sources.zip", "wb", buffering=0) as out:
+              out.write(zlib.decompress(Path("layout.z").read_bytes()))
+              def restore(row):
+                  offset, size, suite, path, digest = row
+                  archive = "debian-security" if suite == "trixie-security" else "debian"
+                  base = "https://deb.debian.org/" + archive
+                  if suite.startswith("sid-"):
+                      base = "https://snapshot.debian.org/archive/debian/" + suite[4:]
+                  data = subprocess.check_output(["curl", "-fsSL", "--proto", "=https",
+                      "--retry", "3", "--max-time", "150", base + "/" + path])
+                  if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+                      raise ValueError(path)
+                  if os.pwrite(out.fileno(), data, offset) != size:
+                      raise IOError(path)
+              with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+                  list(pool.map(restore, json.loads(Path("inventory.json").read_bytes())))
+      - name: Verify all four archives before uploading to the private draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > SHA256SUMS <<'DIGESTS'
+          b5bac5d8920b52343207d7f7b6db1e123698eb3803bbc9e12d9e9d186291062f  superagentos-0.6.0-amd64.zip
+          b82f66cd6e168bd4cc26c81533f7cc27af7a1b69dc0b8b02de5b73ed18f8175d  superagentos-0.6.0-arm64.zip
+          e5c300e5f181095909e4ad21bb5acbb13eaeb266f7f8aff15fb7f08fee95c108  superagentos-0.6.0-source.tar.gz
+          d923dd59401909eeb83302c7b11d8dd99799a9623241a8e725380e683cd250f2  superagentos-0.6.0-debian-sources.zip
+          DIGESTS
+          sha256sum -c SHA256SUMS
+          for asset in superagentos-* SHA256SUMS; do
+            if ! gh api "repos/$GITHUB_REPOSITORY/releases/498967820" --jq '.assets[].name' | grep -Fxq "$asset"; then
+              gh release upload v0.6.0 "$asset" --repo "$GITHUB_REPOSITORY"
+            fi
+          done
