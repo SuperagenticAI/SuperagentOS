@@ -42,3 +42,4 @@ for program in bin/saos bin/saos-probe sbin/sa-install lib/superagentos/{enroll,
     unsquashfs -cat "$fs" "usr/local/$program" | cmp "rootfs/usr/local/$program" -
 done
 echo "PASS $name: EFI, filesystem, manifest, identity and guest programs"
+python3 tests/disk.py "out/$name.qcow2" "$tmp"

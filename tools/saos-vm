@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Launch persistent SuperagentOS VMs from a verified, read-only backing image."""
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import platform
+import re
+import shlex
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import vm
+
+HOST_ARCH = {"aarch64": "arm64", "x86_64": "amd64"}.get(platform.machine())
+GIB = 1024**3
+
+
+def checked_image(path, expected):
+    if not path.is_file() or path.suffix != ".qcow2":
+        raise ValueError("a regular .qcow2 base image is required")
+    if not expected:
+        # Read just this entry. Never interpret paths in a checksum file.
+        entries = path.with_suffix(".sha256").read_text().splitlines()
+        expected, = [line[:64] for line in entries if line[64:] == "  " + path.name]
+    with path.open("rb") as f:
+        digest = hashlib.file_digest(f, "sha256").hexdigest()
+    if digest != expected.lower():
+        raise ValueError("base checksum mismatch")
+    info = json.loads(subprocess.check_output(
+        ["qemu-img", "info", "-f", "qcow2", "--output=json", path]))
+    if "backing-filename" in info or info["virtual-size"] != 8 * GIB:
+        raise ValueError("expected a standalone 8 GiB base")
+    return digest
+
+
+def default_image(arch):
+    version = HERE.parent / "VERSION"
+    if HERE.name == "tools" and version.is_file():
+        return HERE.parent / "out" / f"superagentos-{version.read_text().strip()}-{arch}.qcow2"
+    images = list(HERE.glob(f"superagentos-*-{arch}.qcow2"))
+    if len(images) != 1:
+        raise ValueError("specify --image or place one matching QCOW2 next to saos-vm")
+    return images[0]
+
+
+def prepare(args, work):
+    config = work / "instance.json"
+    if config.exists():
+        info = json.loads(config.read_bytes())
+        if ((args.image and str(args.image.resolve()) != info["base"])
+                or (args.arch and args.arch != info["arch"])
+                or (args.disk_gib and args.disk_gib != info["disk_gib"])
+                or (args.sha256 and args.sha256.lower() != info["sha256"])):
+            raise ValueError("instance settings changed, choose another name")
+        checked_image(Path(info["base"]), info["sha256"])
+        overlay = json.loads(subprocess.check_output(
+            ["qemu-img", "info", "-f", "qcow2", "--output=json", "instance.qcow2"], cwd=work))
+        if (overlay.get("backing-filename") != info["base"] or
+                overlay["virtual-size"] != info["disk_gib"] * GIB):
+            raise ValueError("overlay geometry or backing image changed")
+        return info
+
+    if any((work / name).exists() for name in ("id", "instance.qcow2", "vars.fd", "known")):
+        raise ValueError("incomplete instance, choose another name")
+    arch = args.arch or HOST_ARCH
+    image = (args.image or default_image(arch)).resolve(strict=True)
+    digest = checked_image(image, args.sha256)
+    size = args.disk_gib if args.disk_gib is not None else 8
+    if not 8 <= size <= 2048:
+        raise ValueError("--disk-gib must be 8 to 2048")
+    info = dict(base=str(image), sha256=digest, disk_gib=size, arch=arch, uuid=str(uuid.uuid4()))
+    subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2",
+                    "-b", image, "instance.qcow2", f"{size}G"], cwd=work, check=True)
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", "id"], cwd=work, check=True)
+    subprocess.run([sys.executable, "-I", HERE / "seed.py", "id.pub", "--output", "seed.iso"],
+                   cwd=work, check=True)
+    config.write_text(json.dumps(info))
+    return info
+
+
+def running(work):
+    try:
+        return vm.qmp(work, "query-status")["status"] != "shutdown"
+    except (FileNotFoundError, ConnectionRefusedError, ConnectionResetError):
+        return False
+
+
+def up(args, work):
+    if running(work):
+        raise ValueError("already running, use status or ssh")
+    info = prepare(args, work)
+    cmd = vm.vm_args(info["arch"], work) + ["-uuid", info["uuid"], "-daemonize"]
+    start = time.monotonic()
+    deadline = start + 600
+    subprocess.run(cmd, cwd=work, check=True, timeout=45)
+    try:
+        port = vm.endpoint(work)
+        accel = "kvm" if vm.qmp(work, "query-kvm")["enabled"] else "tcg"
+        vm.pin_host(work, deadline, diagnostic=True)
+        while time.monotonic() < deadline:
+            try:
+                if subprocess.run(vm.ssh_args(port) + ["sudo -n true && test -w /work"],
+                                  cwd=work, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                  timeout=20).returncode == 0:
+                    break
+            except subprocess.TimeoutExpired:
+                pass
+            time.sleep(1)
+        else:
+            raise TimeoutError("SSH readiness deadline expired")
+        (work / "seed.iso").unlink(missing_ok=True)
+        result = dict(name=args.name, arch=info["arch"], port=port, accelerator=accel,
+                      ready_seconds=round(time.monotonic() - start, 3),
+                      disk_gib=info["disk_gib"], sha256=info["sha256"])
+        print(json.dumps(result))
+    except BaseException:
+        if running(work):
+            vm.qmp(work, "quit")
+        raise
+
+
+def main():
+    if sys.platform != "linux" or not HOST_ARCH:
+        raise SystemExit("Use a Linux amd64 or arm64 QEMU host")
+    parser = argparse.ArgumentParser(description=__doc__)
+    actions = parser.add_subparsers(dest="action", required=True)
+    for action in ("up", "status", "ssh", "down"):
+        cmd = actions.add_parser(action)
+        cmd.add_argument("name", nargs="?", default="default")
+        if action == "up":
+            cmd.add_argument("--arch", choices=["amd64", "arm64"])
+            cmd.add_argument("--image", type=Path)
+            cmd.add_argument("--sha256", help="trusted base digest (default: adjacent manifest)")
+            cmd.add_argument("--disk-gib", type=int, help="8–2048, fixed at creation")
+        if action == "ssh":
+            cmd.add_argument("command", nargs=argparse.REMAINDER)
+        if action == "down":
+            cmd.add_argument("--force", action="store_true", help="cut VM power via QMP")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", args.name):
+        raise ValueError("invalid instance name")
+    os.umask(0o077)
+    home = Path(os.getenv("SAOS_VM_HOME", Path.home() / ".local/state/superagentos/vms"))
+    work = home.absolute() / args.name
+    if args.action == "up":
+        work.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if work.is_symlink() or work.stat().st_uid != os.getuid() or work.stat().st_mode & 0o077:
+        raise ValueError("instance directory must be private and owned by the current user")
+    if args.action == "ssh":
+        command = args.command
+        if command[:1] == ["--"]:
+            command = command[1:]
+        ssh = vm.ssh_args(vm.endpoint(work))
+        if command:
+            ssh.append(shlex.join(command))
+        return subprocess.call(ssh, cwd=work)
+    with (work / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.action == "status":
+            active = running(work)
+            print(json.dumps(dict(name=args.name, running=active, port=vm.endpoint(work) if active else None)))
+        elif args.action == "up":
+            up(args, work)
+        elif running(work):
+            if args.force:
+                vm.qmp(work, "quit")
+            else:
+                subprocess.run(vm.ssh_args(vm.endpoint(work)) + ["sudo -n systemctl poweroff"],
+                               cwd=work, stdin=subprocess.DEVNULL, timeout=45)
+            for _ in range(120):
+                if not running(work):
+                    break
+                time.sleep(1)
+            else:
+                raise TimeoutError("shutdown timeout, use down --force only if necessary")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as exc:
+        sys.exit(f"saos-vm: {exc}")

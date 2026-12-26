@@ -8,14 +8,15 @@ import hashlib
 import json
 import os
 import resource
-import shutil
-import socket
 import subprocess
 import sys
 import tempfile
 import time
 import uuid
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import vm as transport
 
 MAX_IO = 64 * 1024
 MAX_ARTIFACT = 32 * 1024 * 1024
@@ -56,37 +57,6 @@ def cases(data):
     return suite
 
 
-def vm_args(arch, iso, work, port):
-    if arch == "amd64":
-        emulator, machine = "qemu-system-x86_64", "q35"
-        firmware = Path(os.getenv("OVMF_DIR", "/usr/share/OVMF"))
-        code, nvram = firmware / "OVMF_CODE_4M.fd", firmware / "OVMF_VARS_4M.fd"
-    else:
-        emulator, machine = "qemu-system-aarch64", "virt"
-        firmware = Path(os.getenv("AAVMF_DIR", "/usr/share/AAVMF"))
-        code, nvram = firmware / "AAVMF_CODE.fd", firmware / "AAVMF_VARS.fd"
-    shutil.copyfile(nvram, work / "vars.fd")
-    # A fixed relative name prevents QEMU interpreting a path as drive options.
-    (work / "os.iso").symlink_to(iso.resolve(strict=True))
-    native = {"amd64": "x86_64", "arm64": "aarch64"}[arch] == os.uname().machine
-    accel = ["-accel", "kvm", "-cpu", "host"] if native and os.access(
-        "/dev/kvm", os.W_OK) else ["-accel", "tcg", "-cpu", "max"]
-    if os.getenv("QEMU_DATA"):
-        accel.extend(["-L", os.environ["QEMU_DATA"]])
-    return [
-        emulator, "-machine", machine, *accel, "-m", "3072", "-smp", "2",
-        "-display", "none", "-monitor", "none", "-serial", "none", "-vga", "none",
-        "-no-reboot", "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
-        "-drive", "if=pflash,format=raw,file=vars.fd",
-        "-device", "virtio-scsi-pci,id=scsi",
-        "-drive", "if=none,id=live,format=raw,media=cdrom,readonly=on,file=os.iso",
-        "-device", "scsi-cd,drive=live,bus=scsi.0,bootindex=1",
-        "-drive", "if=none,id=seed,format=raw,media=cdrom,readonly=on,file=seed.iso",
-        "-device", "scsi-cd,drive=seed,bus=scsi.0",
-        "-nic", f"user,model=virtio-net-pci,restrict=on,hostfwd=tcp:127.0.0.1:{port}-:22",
-    ]
-
-
 def limit_output():
     # Bound the controller's temporary file even if the program floods stdout.
     resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_IO + 1, MAX_IO + 1))
@@ -96,13 +66,7 @@ class Guest:
     def __init__(self, work, port, env):
         self.work = work
         self.env = env
-        self.ssh = [
-            "ssh", "-T", "-F", "/dev/null", "-i", "id", "-p", str(port),
-            "-o", "IdentityAgent=none", "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
-            "-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=accept-new",
-            "-o", "UserKnownHostsFile=known", "-o", "ClearAllForwardings=yes",
-            "agent@127.0.0.1",
-        ]
+        self.ssh = transport.ssh_args(port)
 
     def remote(self, command, data=b"", timeout=45):
         with tempfile.TemporaryFile(dir=self.work) as output:
@@ -150,15 +114,18 @@ def machine(args):
                     [sys.executable, "-I", seed, "id.pub", "--output", "seed.iso"]):
             subprocess.run(cmd, cwd=work, env=env, check=True, stdout=DEVNULL,
                            stderr=DEVNULL, timeout=30)
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
-        guest = Guest(work, port, env)
-        cmd = vm_args(args.arch, args.iso, work, port)
+        (work / "os.iso").symlink_to(args.iso.resolve(strict=True))
+        cmd = transport.vm_args(args.arch, work, live=True)
         proc = subprocess.Popen(cmd, cwd=work, env=env, stdin=DEVNULL, stdout=DEVNULL,
                                 stderr=DEVNULL)
         try:
             deadline = time.monotonic() + 600
+            while not (work / "monitor").exists():
+                if proc.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError("QEMU startup failed")
+                time.sleep(.2)
+            transport.pin_host(work, deadline)
+            guest = Guest(work, transport.endpoint(work), env)
             while time.monotonic() < deadline and proc.poll() is None:
                 try:
                     code, _ = guest.remote("grep -qw boot=live /proc/cmdline && sudo -n true")

@@ -14,3 +14,4 @@ work=$(mktemp -d /var/tmp/superagentos.XXXXXXXX)
 trap 'rm -rf --one-file-system -- "$work"' EXIT
 bash build/bootstrap.sh "$work"
 bash build/media.sh "$work"
+bash build/disk.sh "$work"

@@ -35,8 +35,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             mmdebstrap squashfs-tools xorriso mtools ca-certificates curl make \
-            python3 openssh-client shellcheck acl qemu-utils ipxe-qemu ${{ matrix.qemu }}
+            python3 openssh-client shellcheck acl qemu-utils ipxe-qemu e2fsprogs fdisk ${{ matrix.qemu }}
           if test -c /dev/kvm; then
+            # Hosted runner only. Keep the runner's access across udev events.
+            sudo mkdir -p /run/udev/rules.d
+            echo "KERNEL==\"kvm\", OWNER:=\"$(id -un)\"" | sudo tee /run/udev/rules.d/99-saos-kvm.rules
+            sudo udevadm control --reload-rules
             sudo setfacl -m "u:$(id -un):rw" /dev/kvm || echo "Using software emulation"
           fi
       - name: Offline checks
@@ -48,6 +52,12 @@ jobs:
           mkdir -p out
           sudo make iso
           make verify
+      - name: Verify template enrollment and growth with the Linux launcher
+        shell: bash
+        run: |
+          set -o pipefail
+          make vm-smoke 2>&1 | tee out/vm-test.log
+          tar -czf out/saos-vm-linux.tar.gz -C tools saos-vm vm.py seed.py
       - name: Fetch test-only Codex CLI
         run: |
           curl --proto '=https' -fsSL --retry 3 \
@@ -70,6 +80,7 @@ jobs:
           name: logs-${{ matrix.arch }}
           path: |
             out/boot-test.log
+            out/vm-test.log
             out/qa-test.log
             out/test-*/*.log
           retention-days: 14
@@ -79,6 +90,9 @@ jobs:
           name: superagentos-${{ matrix.arch }}
           path: |
             out/superagentos-*.iso
+            out/superagentos-*.qcow2
+            out/superagentos-*.benchmarks.json
+            out/saos-vm-linux.tar.gz
             out/superagentos-*.packages.tsv
             out/superagentos-*.sha256
           compression-level: 0

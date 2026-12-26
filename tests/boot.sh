@@ -49,15 +49,14 @@ phase=
 start() {
     # Access can change between QEMU launches on ephemeral runners.
     local accel=(-accel tcg -cpu max)
-    if [[ -w /dev/kvm && $(dpkg --print-architecture) == "$arch" ]] &&
-        "$emulator" -machine none -accel kvm -nodefaults -display none -S \
-            -monitor stdio <<<quit >/dev/null; then
-        accel=(-accel kvm -cpu host)
+    if [[ -w /dev/kvm && $(dpkg --print-architecture) == "$arch" ]]; then
+        # KVM permissions may disappear even after a successful probe.
+        accel=(-accel kvm -accel tcg -cpu max)
     fi
     if [[ -n ${QEMU_DATA:-} ]]; then accel+=(-L "$QEMU_DATA"); fi
     phase=$1
     shift
-    echo "Booting $arch $phase with ${accel[1]}"
+    echo "Booting $arch $phase with ${accel[*]}"
     "$emulator" -machine "$machine" "${accel[@]}" -m 3072 -smp 2 \
         -display none -vga none -monitor none -serial "file:$logs/$phase.log" \
         -drive if=pflash,format=raw,readonly=on,file="${fw}_CODE${suffix}.fd" \

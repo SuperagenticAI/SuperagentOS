@@ -69,3 +69,5 @@ echo "SuperagentOS SSH host key $fingerprint"
 if [[ -c /dev/tty1 ]]; then
     printf '\nSuperagentOS SSH host key %s\n' "$fingerprint" >/dev/tty1 || true
 fi
+# The launcher's private serial channel authenticates SSH before first login.
+printf '\nSAOS_HOST_KEY %s\n' "$(cut -d' ' -f1,2 "$host.pub")" >/dev/console

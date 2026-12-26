@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 .DEFAULT_GOAL := help
-.PHONY: help iso seed smoke qa-smoke check verify
+.PHONY: help iso seed smoke qa-smoke vm-smoke check verify
 help:
 	@echo "make check            Run offline checks without a VM"
 	@echo "make verify           Inspect ISO, EFI loader and SquashFS without mounting"
@@ -8,12 +8,15 @@ help:
 	  'make seed KEY=…       Make an enrollment ISO from one Ed25519 public key' \
 	  'make smoke            Install and reboot in a temporary QEMU VM on Linux'
 	@echo "make qa-smoke         Check public verification fixtures in disposable VMs"
+	@echo "make vm-smoke         Launch, grow and restart independent QCOW2 overlays"
 iso:
 	bash build/iso.sh
 seed:
 	python3 tools/seed.py "$$KEY"
 smoke:
 	bash tests/boot.sh
+vm-smoke:
+	bash tests/vm.sh
 qa-smoke:
 	bash tests/qa-boot.sh
 check:

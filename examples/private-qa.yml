@@ -53,6 +53,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf xorriso openssh-client ipxe-qemu acl
           if test -c /dev/kvm; then
+            # Hosted runner only. Keep the runner's access across udev events.
+            sudo mkdir -p /run/udev/rules.d
+            echo "KERNEL==\"kvm\", OWNER:=\"$(id -un)\"" | sudo tee /run/udev/rules.d/99-saos-kvm.rules
+            sudo udevadm control --reload-rules
             sudo setfacl -m "u:$(id -un):rw" /dev/kvm || echo "Using software emulation"
           fi
           curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
