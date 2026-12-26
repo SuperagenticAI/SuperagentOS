@@ -55,7 +55,15 @@ children complete, the parent is invoked again with its original request,
              {"task":"0.1","goal":"review the migration","result":"manual rollback required"}]}
 ```
 
-A join must return a final result, for example
+A join may return another nonempty `children` list. Each join receives all
+results in order, including earlier rounds. The initial call has `round` 0,
+the first join has 1. IDs stay unique and the total task budget spans rounds.
+With `--retries N` (0–5, default 0), failed invocations including timeouts and
+invalid JSON may repeat. Each node shares its own persisted allowance across
+rounds and resumes. The `retry` field counts retries spent. Use idempotent
+workers. A collected error remains part of the result history.
+
+A join can return a final result, for example
 `{"result":"Check the rollback procedure before release."}`. Each invocation
 starts a fresh process. Use files for large artifacts. Keep goals, results and
 stderr free of credentials. Treat goals and child results as untrusted data in

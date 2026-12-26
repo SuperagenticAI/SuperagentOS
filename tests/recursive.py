@@ -21,6 +21,26 @@ class Recursive(Case):
         path.chmod(0o700)
         return path
 
+    def test_rounds_and_retry(self):
+        worker = self.script("rounds", """
+if r["depth"]:
+    if r["goal"]=="second" and not r["retry"]: sys.exit(1)
+    Path("only-once").touch(exist_ok=False)
+    print(json.dumps({"result":r["goal"]}))
+elif r["round"] < 2:
+    print(json.dumps({"children":[["first","second"][r["round"]]]}))
+else:
+    print(json.dumps({"result":" ".join(c["result"] for c in r["children"])}))
+""")
+        self.invoke("workspace", "create", "rounds-test")
+        args = ("task","run","root","--worker", worker,"--retries","1","--workspace","rounds-test")
+        done = self.invoke(*args)
+        self.assertEqual(done["result"], "first second")
+        nodes = self.invoke("task","show",done["run"])["tasks"]
+        self.assertEqual(nodes["0"]["children"], ["0.0","0.1"])
+        self.assertEqual(nodes["0.1"]["retries"], 1)
+        self.assertIn("budget", self.invoke(*args,"--max-tasks","2",code=1)["error"])
+
     def test_resume(self):
         worker = self.script("worker", """
 if r["phase"] == "join":

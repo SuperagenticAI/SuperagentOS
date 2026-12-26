@@ -155,7 +155,7 @@ class Run:
                                     workspace=args.workspace)}
             self.record = dict(run=self.id, started=int(time.time()), workers=workers(args),
                                cwd=str(Path.cwd().resolve(strict=True)), overlay=args.overlay, failure=args.failure,
-                               limits=dict(jobs=args.jobs, tasks=args.max_tasks, depth=args.max_depth,
+                               limits=dict(retries=args.retries, jobs=args.jobs, tasks=args.max_tasks, depth=args.max_depth,
                                            seconds=args.timeout, call_seconds=args.call_timeout))
         else:
             self.id = identifier(args.run)
@@ -191,7 +191,8 @@ class Run:
         if key.count(".") >= self.limits["depth"] or len(self.nodes) + len(children) > self.limits["tasks"]:
             raise ValueError("delegation budget exceeded")
         planned = {}
-        for i, child in enumerate(children):
+        previous = parent.get("children", [])
+        for i, child in enumerate(children, start=len(previous)):
             if isinstance(child, str):
                 child = {"goal": child}
             if (not isinstance(child, dict) or not child.keys() <= {"goal", "role"}
@@ -210,11 +211,14 @@ class Run:
                 workspaces.fork(parent["workspace"], label, dest, self.record["overlay"])
                 node["workspace"] = dest
         self.nodes.update(planned)
-        parent.update(status="waiting", children=list(planned))
+        parent.update(status="waiting", children=previous + list(planned),
+                      round=parent.get("round", int(bool(previous))) + 1)
         self.commit(key, *planned)
 
     async def execute(self, key):
         node = self.nodes[key]
+        if node["status"] == "failed" and self.record["failure"] == "collect":
+            return dict(task=key, goal=node["goal"], error=node["error"])
         if node["status"] != "completed":
             try:
                 await self.work(key, node)
@@ -235,9 +239,9 @@ class Run:
         while True:
             if "children" in node:
                 results = await asyncio.gather(*(self.execute(k) for k in node["children"]))
-                request.update(phase="join", children=results)
+                request.update(phase="join", round=node.get("round", 1), children=results)
             else:
-                request.update(phase="work")
+                request.update(phase="work", round=0)
             async with self.slots:
                 project = node["workspace"]
                 if project and workspaces.branch(project).exists() and not workspaces.slot(project).is_mount():
@@ -248,8 +252,20 @@ class Run:
                 node.update(status=request["phase"], updated=int(time.time()))
                 self.commit(key)
                 worker = self.record["workers"][node["role"]]["path"]
-                async with asyncio.timeout(self.limits["call_seconds"]):
-                    reply = await invoke(worker, request, cwd)
+                while True:
+                    request["retry"] = node.get("retries", 0)
+                    try:
+                        async with asyncio.timeout(self.limits["call_seconds"]):
+                            reply = await invoke(worker, request, cwd)
+                        break
+                    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                        if request["retry"] >= self.limits.get("retries", 0):
+                            raise
+                        # Consume a node-wide allowance before repeating a call.
+                        node["retries"] = request["retry"] + 1
+                        self.commit(key)
+                        event(self.id, "task.retry", task=key, retry=node["retries"],
+                              phase=request["phase"], reason=type(exc).__name__)
             if reply.keys() <= {"result", "artifacts"} and isinstance(reply.get("result"), str):
                 artifacts = await asyncio.to_thread(collect, reply.get("artifacts", []), cwd, self.id, key)
                 node.update(status="completed", result=reply["result"], artifacts=artifacts,
@@ -257,8 +273,8 @@ class Run:
                 node.pop("error", None)
                 self.commit(key)
                 return
-            if request["phase"] != "work" or reply.keys() != {"children"}:
-                raise ValueError("expected a result or a single nonempty delegation")
+            if reply.keys() != {"children"}:
+                raise ValueError("expected a result or a nonempty delegation")
             self.delegate(key, reply["children"])
 
     async def run(self):
@@ -351,6 +367,7 @@ def configure(parser):
     cmd.add_argument("--overlay", action="store_true")
     cmd.add_argument("--role", action="append", default=[], metavar="ROLE=EXECUTABLE")
     cmd.add_argument("--failure", choices=["stop", "collect"], default="stop")
+    cmd.add_argument("--retries", type=bounded(0, 5), default=0)
     cmd.add_argument("--call-timeout", type=bounded(1, 86400))
     for flag, default, low, high in (("max-depth", 3, 0, 12), ("max-tasks", 16, 1, 128),
                                      ("jobs", 2, 1, 16), ("timeout", 300, 1, 86400)):
