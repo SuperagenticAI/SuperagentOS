@@ -1,0 +1,58 @@
+name: Reproduce the 0.6.0 AMD64 benchmark
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  first-result:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Prepare the hosted KVM runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xorriso openssh-client qemu-utils ipxe-qemu qemu-system-x86 ovmf acl
+          sudo mkdir -p /run/udev/rules.d
+          echo "KERNEL==\"kvm\", OWNER:=\"$(id -un)\"" | sudo tee /run/udev/rules.d/99-saos-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -w /dev/kvm
+          qemu-system-x86_64 --version
+      - name: Verify the measured 0.6.0 archive before running its launcher
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir media
+          cd media
+          # Prefer the release ZIP. The reviewed build artifact is a temporary fallback.
+          if ! gh release download v0.6.0 --repo "$GITHUB_REPOSITORY" \
+              --pattern superagentos-0.6.0-amd64.zip --output archive.zip; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17924186749/zip" > archive.zip
+          fi
+          echo '43a456dea6947e217e70d2e399e6a2da260dc9df9c58bef6d234dab10ef3ceaa  archive.zip' | sha256sum -c -
+          unzip -q archive.zip
+          sha256sum -c superagentos-0.6.0-amd64.sha256
+          tar xzf saos-vm-linux.tar.gz
+      - name: Time five fresh instances on KVM
+        run: |
+          python3 bench/first_result.py --launcher media/saos-vm --repeat 5 | tee first-result.json
+          jq -e 'all(.samples[]; .accelerator == "kvm")' first-result.json
+        shell: bash
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: first-result
+          path: first-result.json
+          if-no-files-found: error
+      - name: Provision SuperQode in another fresh VM and verify its installation
+        run: python3 bench/first_result.py --launcher media/saos-vm --superqode | tee client.json
+        shell: bash
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: superqode-check
+          path: client.json
+          if-no-files-found: error
