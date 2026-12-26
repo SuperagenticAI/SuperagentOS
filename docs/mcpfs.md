@@ -1,6 +1,7 @@
 # External MCP tools as commands
 
-SuperagentOS 0.5.0 adds an opt-in native Python projection inspired by
+The optional MCP filesystem maps remote tools and resources into `/mcp`. This
+Python implementation draws on
 [OpenAI mcpfs](https://github.com/openai/mcpfs). It shares the per-server
 directory convention. It uses a read-only tmpfs snapshot and live broker
 calls. It has no dependency on Rust, FUSE or a shared-memory QEMU backend.
@@ -68,7 +69,7 @@ trust their actual effects. There is no argument-level policy or OAuth flow.
 
 Each catalog, file fetch or tool call starts a fresh MCP session, reserves one
 request against the server in the persistent [broker ledger](broker.md), and
-uses the configured timeout (1–300 seconds, default 30). The service serializes
+uses the configured timeout (1 to 300 seconds, default 30). The service serializes
 operations. No automatic retries occur. A timeout may follow a remote side
 effect. Audits record server, operation and outcome without arguments or
 results. Use trusted servers and narrow credentials. Literal secret checks

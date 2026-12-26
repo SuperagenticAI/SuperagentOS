@@ -13,7 +13,7 @@ The CI targets are Linux AMD64 and ARM64 with QEMU, UEFI and Python 3.11+.
 KVM is preferred for native guests when available. TCG software emulation
 is supported and can take minutes. Check the reported accelerator for each
 boot. No macOS, HVF or physical hardware testing is claimed. Use the
-[installer](../README.md#enroll-and-install) for a dedicated physical machine.
+[installer](installation.md) for a dedicated physical machine.
 
 Each VM uses two virtual CPUs and 3 GiB RAM. The guest has a bounded zram
 swap device. Use a Linux filesystem with enough free space as the overlay
@@ -21,7 +21,7 @@ grows. Avoid network shares and directories shared with untrusted users.
 
 ## Launch and manage
 
-Start with the [download instructions](../README.md#start-a-linux-vm).
+Start with the [download instructions](quickstart.md).
 Run these from the unpacked artifact directory. From a source checkout with
 images in `out/`, use `tools/saos-vm` in place of `./saos-vm`.
 
@@ -64,7 +64,7 @@ A checksum alone cannot establish who published a file.
   channel. A changed key on restart is an error. Each guest has its own
   machine identity. Filesystem UUIDs identify the common template, so do
   not attach several clones to the same guest.
-- For a larger disk, specify `--disk-gib` at creation (8–2048). The template
+- For a larger disk, specify `--disk-gib` at creation (8 to 2048). The template
   grows its second GPT partition and ext4 filesystem on the virtual device
   with serial `SAOS-INSTANCE`. The space is available under `/work`. Do not
   resize an established instance using this flag.

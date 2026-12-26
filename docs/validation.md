@@ -8,7 +8,7 @@ files. They exercise rejection of unsafe targets, key validation, a round trip
 through a seed ISO, stdio negotiation, HTTP agent-card discovery, concurrent
 memory updates, stale inputs, nested delegation and controller failure modes.
 
-Use [the build instructions](../README.md#build-and-test) to create the media.
+Use [the build instructions](build.md) to create the media.
 A clean build calls `build/bootstrap.sh` with a new temporary directory. It
 checks the Debian keyring, resolves packages with mmdebstrap, installs a
 native kernel and builds the live initramfs. `build/media.sh` adds the overlay,

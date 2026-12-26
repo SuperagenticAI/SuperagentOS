@@ -8,45 +8,45 @@ Allow at least 3 GiB RAM. Generic ARM64 UEFI support varies by board.
 ## Start without installing
 
 1. On a trusted operator computer, download the ISO and matching SHA-256
-   manifest from the same trusted release. Choose AMD64 for Intel and AMD PCs,
-   or ARM64 for compatible AArch64 hardware. Compare the entire ISO digest
-   with its line in the manifest. The media are unsigned.
+    manifest from the same trusted [build](quickstart.md#download-and-check-the-image). Choose AMD64 for Intel and AMD PCs,
+    or ARM64 for compatible AArch64 hardware. Compare the entire ISO digest
+    with its line in the manifest. The media are unsigned.
 2. Write the ISO as a disk image to a spare USB drive with a trusted imaging
-   tool. Check the destination carefully. Imaging erases that USB drive.
+    tool. Check the destination carefully. Imaging erases that USB drive.
 3. Create a dedicated Ed25519 key on the operator computer. Keep the private
-   file there. Put **only** the public key on a second removable FAT volume
-   labeled `SAOS_SEED`, at the root as `agent.pub`. Check for hidden extensions.
+    file there. Put **only** the public key on a second removable FAT volume
+    labeled `SAOS_SEED`, at the root as `agent.pub`. Check for hidden extensions.
 
-   ```sh
-   ssh-keygen -t ed25519 -f ~/.ssh/saos-test
-   # Copy ~/.ssh/saos-test.pub to the second drive as agent.pub
-   ```
+    ```sh
+    ssh-keygen -t ed25519 -f ~/.ssh/saos-test
+    # Copy ~/.ssh/saos-test.pub to the second drive as agent.pub
+    ```
 
 4. Attach both drives before boot. Use the firmware's one-time boot menu to
-   select the installer USB. The live system starts without installing.
-   Check the [console](brand/README.md) for the address and fingerprint.
-   If enrollment fails, check the seed label, key and removable status,
-   then boot again. Never bypass fingerprint checks.
+    select the installer USB. The live system starts without installing.
+    Check the [console](brand/README.md) for the address and fingerprint.
+    If enrollment fails, check the seed label, key and removable status,
+    then boot again. Never bypass fingerprint checks.
 5. From the operator machine, substitute the actual address. Use a separate
-   known-hosts file for the live session. Match the fingerprint on the monitor.
+    known-hosts file for the live session. Match the fingerprint on the monitor.
 
-   ```sh
-   ssh -o UserKnownHostsFile=~/.ssh/saos-live-hosts -o IdentitiesOnly=yes -i ~/.ssh/saos-test agent@ADDRESS
-   ```
+    ```sh
+    ssh -o UserKnownHostsFile=~/.ssh/saos-live-hosts -o IdentitiesOnly=yes -i ~/.ssh/saos-test agent@ADDRESS
+    ```
 
-   In the SSH session, run these read-only checks.
+    In the SSH session, run these read-only checks.
 
-   ```sh
-   saos info | jq .
-   saos disks
-   ip -brief address
-   getent hosts deb.debian.org
-   python3 -c 'print(6 * 7)'
-   ```
+    ```sh
+    saos info | jq .
+    saos disks
+    ip -brief address
+    getent hosts deb.debian.org
+    python3 -c 'print(6 * 7)'
+    ```
 
 ## Test persistence only after installation
 
-Stop here if a disk identity is uncertain. The [installation procedure](../README.md#enroll-and-install)
+Stop here if a disk identity is uncertain. The [installation procedure](installation.md)
 requires a separate blank internal disk of at least 8 GiB. Installation
 repartitions that entire disk and leaves it unencrypted. Do not copy a VM
 device name onto physical hardware.

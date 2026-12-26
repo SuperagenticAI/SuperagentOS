@@ -132,3 +132,25 @@ Log pruning previews completed command directories by receipt age unless
 confirmed. It removes output, receipts and change lists together. Traces,
 notes, task records and saved task artifacts remain. A zero-day cutoff
 selects all completed commands.
+
+## Keep a job running after SSH disconnects
+
+SSH runs Bash. Use Python 3, Git, Make, curl, jq, ripgrep and isolated Python
+environments under `/work`. A lingering systemd user manager allows jobs to
+outlive an SSH connection. Run this example on the installed guest. A transient user service ends on reboot.
+
+```sh
+cd /work
+saos info | jq .
+printf 'initial checkout' | saos memory put project
+saos memory get project
+saos task list
+systemd-run --user --unit=job-1 --working-directory=/work \
+  python3 -c 'from pathlib import Path; Path("result").write_text("done")'
+journalctl --user -u job-1
+```
+
+[Agent setup](agents.md) covers SuperQode, Codex, Claude Code and protocol
+discovery. No vendor credentials or agent binaries are baked into the image.
+Inbound traffic defaults to SSH, DHCP and ICMP. Use SSH local port forwarding
+to reach a guest service. Treat all agent code and installed packages as trusted.

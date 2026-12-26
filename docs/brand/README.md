@@ -42,6 +42,8 @@ See the [terminal setup guide](../onboarding.md) or download the
 uses sample data and does not run in the guest. It makes no connection to
 the machine. The ACP registry link opens an external site when selected.
 
+![Browser preview of the optional client selection, with all choices unchecked](setup-preview.png)
+
 ## Artwork
 
 Use the [vector mark](superagentos.svg) on light or dark backgrounds.

@@ -31,6 +31,10 @@ press Enter to skip. Review the download sizes, sources, access settings and
 project path. Type `back` to edit, `apply` to proceed or Enter to cancel.
 Setup can be run again. It never signs in automatically.
 
+![Terminal capture of the 0.6 client selection prompt](brand/setup-terminal.png)
+
+The image shows the actual `saos setup` prompt with terminal styling added for readability. The [interactive design preview](brand/onboarding.html) runs separately in a browser and cannot configure your machine.
+
 Type `? name` or run `saos agent search name` to see at most five matches.
 The offline list contains names and IDs from the [ACP registry](https://agentclientprotocol.com/registry)
 snapshot of 26 December 2026. Entries can be adapters or depend on other
@@ -74,7 +78,7 @@ are needed for these pins. Each wheel environment uses Debian Python 3.13
 and its pip wheel with indexes and dependency resolution disabled, followed
 by `pip check`.
 
-The [package lock](../rootfs/usr/local/lib/superagentos/packages.json) records
+The [package lock](https://github.com/SuperagenticAI/SuperagentOS/blob/2727b272603263f26f2ec12a132f70968fa30d4c/rootfs/usr/local/lib/superagentos/packages.json) records
 exact HTTPS locations, lengths and SHA-512 for native archives or SHA-256
 for every wheel. The lock checks bytes against the chosen releases. Review
 publishers, dependencies, licenses and updates separately. The OS license
