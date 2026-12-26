@@ -155,6 +155,17 @@ Description: Offline persistence probe
 PKG
 echo installed > "$state/pkg/usr/share/saos-test/result"
 dpkg-deb --root-owner-group --build "$state/pkg" "$state/www/test.deb"
+# Both GitHub architecture jobs test the pinned Monty runtime after installation.
+monty_smoke=${MONTY_SMOKE:-${GITHUB_ACTIONS:-false}}
+if [[ $monty_smoke == true ]]; then
+    PYTHONPATH=rootfs/usr/local/lib/superagentos python3 - "$arch" "$state/www" <<'WHEELS'
+import sys
+from pathlib import Path
+import installers
+for wheel in installers.catalog()["monty"][sys.argv[1]]:
+    installers.fetch(wheel, Path(sys.argv[2]), None)
+WHEELS
+fi
 if [[ -n ${CODEX_ARCHIVE:-} ]]; then cp "$CODEX_ARCHIVE" "$state/www/codex.tgz"; fi
 if [[ -n ${CLIENTS_ARCHIVE:-} ]]; then cp "$CLIENTS_ARCHIVE" "$state/www/clients.tar.zst"; fi
 python3 -u -m http.server 0 --bind 127.0.0.1 --directory "$state/www" > "$logs/http.log" 2>&1 &
@@ -175,6 +186,17 @@ test "$(findmnt -no FSTYPE /boot/efi)" = vfat
 test "$(stat -c %a /etc/fstab)" = 644
 grep -w /dev/zram0 /proc/swaps
 test "$(id -un)" = agent
+saos ready --json | jq -e '.ready'
+saos agent list | jq -e 'length == 5 and all(.action == "install")'
+saos provision --space onboard | jq -e '.applied == false'
+test ! -e /work/onboard
+saos provision --space onboard --apply | jq -e '.applied'
+saos provision --space onboard --apply | jq -e '.space.action == "use"'
+saos space status onboard | jq -r .id > /work/space-id
+saos ready --space onboard --json | jq -e '.ready'
+python3 -c 'import brotli'
+test -x /usr/bin/prlimit && test -x /usr/bin/setpriv
+test -f /usr/share/python-wheels/pip-*.whl
 for service in nftables systemd-networkd systemd-resolved ssh; do systemctl is-active "$service"; done
 ip -4 route show default | grep -w default
 curl -fsS --max-time 45 "$1/test.deb" -o /tmp/test.deb
@@ -212,12 +234,16 @@ if [[ -n ${CODEX_ARCHIVE:-} ]]; then
     guest "cat > /work/agent.py" < tests/agent.py
     guest "bash -seuo pipefail -- $url $arch" < tests/codex.sh
 fi
+if [[ $monty_smoke == true ]]; then
+    guest "bash -seuo pipefail -- $url $arch" < tests/monty.sh
+fi
 echo 'Rebooting installed system'
 guest 'sudo -n systemctl reboot' || [[ $? == 255 ]]
 ready "$first_id"
 guest 'bash -seuo pipefail' <<'REBOOT'
 saos info | jq -e '.live == false and .passwordless_root'
 cmp /work/machine /etc/machine-id
+test "$(saos workspace status onboard | jq -r .id)" = "$(cat /work/space-id)"
 cd /work
 saos task resume "$(jq -r .run resume.json)" | jq -e '.result == "saved resumed"'
 echo "PASS resumable task crossed a real VM reboot with OverlayFS branches"

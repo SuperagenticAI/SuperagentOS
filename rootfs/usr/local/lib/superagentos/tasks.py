@@ -146,20 +146,24 @@ class Run:
         if args.action == "run":
             if not valid_goal(args.goal):
                 raise ValueError("expected a goal of 1 to 4096 characters")
-            if args.workspace:
-                workspaces.workspace(args.workspace)
-            elif args.overlay:
+            space_id = workspaces.identity(args.workspace) if args.workspace else None
+            if args.overlay and not args.workspace:
                 raise ValueError("overlay branches require a named workspace")
             self.id = uuid.uuid4().hex
             self.nodes = {"0": dict(goal=args.goal, status="queued", role="default",
                                     workspace=args.workspace)}
-            self.record = dict(run=self.id, started=int(time.time()), workers=workers(args),
+            self.record = dict(run=self.id, space_id=space_id, started=int(time.time()),
+                               workers=workers(args),
                                cwd=str(Path.cwd().resolve(strict=True)), overlay=args.overlay, failure=args.failure,
                                limits=dict(retries=args.retries, jobs=args.jobs, tasks=args.max_tasks, depth=args.max_depth,
                                            seconds=args.timeout, call_seconds=args.call_timeout))
         else:
             self.id = identifier(args.run)
             self.record, self.nodes = load(db, self.id)
+            if self.record.get("space_id"):
+                original = workspaces.identity(self.nodes["0"]["workspace"], resume=True)
+                if original != self.record["space_id"]:
+                    raise ValueError("original Agent Space has changed")
             if self.record["status"] == "completed":
                 raise ValueError("already completed")
             if args.timeout:
@@ -382,7 +386,7 @@ def configure(parser):
     cmd = commands.add_parser("run")
     cmd.add_argument("goal")
     cmd.add_argument("--worker", type=Path, required=True)
-    cmd.add_argument("--workspace")
+    cmd.add_argument("--space", "--workspace", dest="workspace")
     cmd.add_argument("--overlay", action="store_true")
     cmd.add_argument("--role", action="append", default=[], metavar="ROLE=EXECUTABLE")
     cmd.add_argument("--failure", choices=["stop", "collect"], default="stop")

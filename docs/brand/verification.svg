@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 1200 392">
+  <title id="title">Independent verification of a SuperagentOS build</title>
+  <desc id="desc">The builder hands the artifact to a private QA controller. It sends the program and individual inputs to a fresh VM, collects observations and returns only a public receipt. The suite, expected answers and signing key stay on the controller.</desc>
+  <defs>
+    <linearGradient id="paper" x2="1" y2=".5"><stop stop-color="#1C1031"/><stop offset=".58" stop-color="#0B0913"/><stop offset="1" stop-color="#21101A"/></linearGradient>
+    <linearGradient id="ink"><stop stop-color="#9957FE"/><stop offset=".45" stop-color="#FA3998"/><stop offset="1" stop-color="#FFAB08"/></linearGradient>
+    <pattern id="grid" width="19" height="19" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#ceadfa" opacity=".14"/></pattern>
+    <marker id="arrow" orient="auto-start-reverse" markerWidth="8" markerHeight="8" refX="6" refY="4"><path d="m0 0 7 4-7 4z" fill="#cabade"/></marker>
+  </defs>
+  <rect width="1200" height="392" rx="18" fill="url(#paper)"/>
+  <rect width="1200" height="392" rx="18" fill="url(#grid)"/>
+  <g font-family="DejaVu Sans, sans-serif" fill="#F9F6FF">
+    <path stroke="url(#ink)" stroke-width="4" d="M38 46h70"/>
+    <text x="129" y="53" font-weight="bold" font-size="19" letter-spacing="3">INDEPENDENT VERIFICATION</text>
+    <g fill="#141020" stroke-width="1.6">
+      <rect x="36" y="96" width="248" height="216" rx="14" stroke="#854FC6"/>
+      <rect x="435" y="78" width="330" height="252" rx="14" stroke="url(#ink)"/>
+      <rect x="916" y="96" width="248" height="216" rx="14" stroke="#AD6135"/>
+    </g>
+    <g font-size="17" font-family="DejaVu Sans Mono, monospace" letter-spacing="1.8">
+      <text x="58" y="135" fill="#C6A2FF">01 / AGENT</text>
+      <text x="461" y="117" fill="#FF7FBA">02 / PRIVATE QA</text>
+      <text x="938" y="135" fill="#FFBF55">03 / TEST</text>
+    </g>
+    <g font-size="26" font-weight="bold">
+      <text x="58" y="179">Builder</text><text x="461" y="161">Controller</text><text x="938" y="179">Fresh VM</text>
+    </g>
+    <g stroke="#393047"><path d="M58 201h204M461 183h278M938 201h204"/></g>
+    <g font-size="20" fill="#D8CFE4">
+      <text x="58" y="239">Source and files</text><text x="58" y="273">Worker processes</text>
+      <text x="461" y="221">Acceptance suite</text><text x="461" y="255">Expected results</text><text x="461" y="289">Evidence and signing key</text>
+      <text x="938" y="239">Candidate code</text><text x="938" y="273">Synthetic inputs</text>
+    </g>
+    <g stroke="#cabade" stroke-width="2.1" marker-end="url(#arrow)">
+      <path d="M298 168h121"/><path d="M418 259H298"/><path d="M779 168h120"/><path d="M899 259H779"/>
+    </g>
+    <g font-size="18" text-anchor="middle">
+      <text x="359" y="152">Artifact</text><text x="359" y="244">Receipt</text>
+      <text x="840" y="152">Code + input</text><text x="840" y="244">Observation</text>
+    </g>
+    <text x="600" y="368" text-anchor="middle" font-size="18" fill="#C3B6D6">The controller decides whether the observed behavior meets the acceptance criteria.</text>
+  </g>
+</svg>

@@ -1,9 +1,10 @@
 
-       \e{magenta}//\e{yellow}\\\\  . '\e{reset}    \e{bold}SuperagentOS\e{reset}  \S{VERSION_ID}  /  \m
-      \e{magenta}//\e{yellow}  \\\\  .\e{reset}     The Agent Operating System for Autonomous Intelligence.
-     \e{magenta}//  >\e{yellow} \\\\\e{reset}
-    \e{red}//\e{magenta}  >\e{yellow} ___\e{reset}       \n  /  IPv4  \4
+         \e{magenta}/\e{red}\\\e{reset}           \e{bold}SuperagentOS\e{reset}  \S{VERSION_ID}  /  \m
+        \e{magenta}/\e{red}  \\\e{reset}          The Agent Operating System for Recursive Intelligence.
+       \e{magenta}/ /\e{red}\\ \\\e{reset}
+      \e{magenta}/ /\e{red}  \\\e{yellow} \\\e{reset}        \n  /  IPv4  \4
+       \e{magenta}/__\e{red}__\e{yellow}__\\\e{reset}       ssh agent@\4
 
-    SSH only    ssh agent@\4  with your enrolled Ed25519 key
+    SSH only    Use your enrolled Ed25519 key from another computer.
     Enrollment  Boot the installer with agent.pub on SAOS_SEED.
     Trust       Check the host fingerprint before connecting.

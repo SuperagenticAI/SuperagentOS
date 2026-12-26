@@ -1,0 +1,82 @@
+site_name: SuperagentOS
+site_url: !ENV SAOS_DOCS_URL
+site_description: A headless Debian-based operating system for coding agents. Boot a persistent VM, run recursive tasks and check artifacts on a separate QA machine.
+site_author: Superagentic AI
+repo_name: GitHub
+repo_url: https://github.com/SuperagenticAI/SuperagentOS
+edit_uri: ""
+copyright: Copyright &copy; 2026 Superagentic AI
+theme:
+  name: material
+  icon:
+    repo: fontawesome/brands/github
+  logo: brand/superagentos.svg
+  favicon: brand/superagentos.svg
+  font: false
+  palette:
+    - scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+    - scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.tracking
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+plugins:
+  - search
+markdown_extensions:
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.superfences
+extra_css:
+  - stylesheets/extra.css
+validation:
+  links:
+    anchors: warn
+    unrecognized_links: warn
+nav:
+  - Overview: index.md
+  - Get started:
+      - First Linux VM: quickstart.md
+      - Set up Agent Space: onboarding.md
+      - Coding clients: agents.md
+      - Manage VMs: vm.md
+      - Hardware checklist: hardware.md
+      - Install from ISO: installation.md
+  - Inside the OS:
+      - Architecture: architecture.md
+      - Commands and checkpoints: primitives.md
+      - Memory and recursive tasks: experience.md
+      - Example invoicing service: invoicing.md
+  - Connections:
+      - MCP, HTTP and A2A: interfaces.md
+      - Host credentials: broker.md
+      - MCP filesystem: mcpfs.md
+  - Verification:
+      - Independent QA: verification.md
+      - Build the images: build.md
+      - Benchmarks: benchmarks.md
+      - Test coverage: validation.md
+  - Reference:
+      - Command guide: cli.md
+      - Troubleshooting: troubleshooting.md
+      - Engineering milestones: milestones.md
+      - Console and artwork: brand/README.md

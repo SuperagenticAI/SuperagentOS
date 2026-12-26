@@ -7,7 +7,7 @@ guest belong to the same trust domain.
 
 ## Try a recursive task
 
-Copy [the example worker](../examples/sum-worker.py) to `/work/sum-worker.py`
+Copy [the example worker](https://github.com/SuperagenticAI/SuperagentOS/blob/2727b272603263f26f2ec12a132f70968fa30d4c/examples/sum-worker.py) to `/work/sum-worker.py`
 on the guest, then run the following commands.
 
 ```sh
@@ -58,7 +58,7 @@ children complete, the parent is invoked again with its original request,
 A join may return another nonempty `children` list. Each join receives all
 results in order, including earlier rounds. The initial call has `round` 0,
 the first join has 1. IDs stay unique and the total task budget spans rounds.
-With `--retries N` (0–5, default 0), failed invocations including timeouts and
+With `--retries N` (0 to 5, default 0), failed invocations including timeouts and
 invalid JSON, malformed replies and failed artifact capture may repeat.
 Retries use exponential backoff starting at 100 ms and reuse the working
 directory, including edits left by prior attempts. Each node shares its own persisted allowance across
@@ -73,11 +73,11 @@ the wrapper. Never interpolate them into a shell command.
 
 | Limit | Default | Allowed |
 | --- | ---: | --- |
-| Depth, root at zero | 3 | 0–12 |
-| Tasks including root | 16 | 1–128 |
-| Concurrent invocations | 2 | 1–16 |
-| Whole run deadline in seconds | 300 | 1–86400 |
-| Goal length | | 1–4096 characters |
+| Depth, root at zero | 3 | 0 to 12 |
+| Tasks including root | 16 | 1 to 128 |
+| Concurrent invocations | 2 | 1 to 16 |
+| Whole run deadline in seconds | 300 | 1 to 86400 |
+| Goal length | | 1 to 4096 characters |
 | Worker response | | Up to 64 KiB |
 
 By default a failed child, invalid reply, timeout or budget violation fails the run.
@@ -94,7 +94,7 @@ saos memory list
 saos memory forget last-sum
 ```
 
-Values are up to 64 KiB of UTF-8, read from stdin. Keys are 1–96 ASCII letters,
+Values are up to 64 KiB of UTF-8, read from stdin. Keys are 1 to 96 ASCII letters,
 digits, underscores, periods or hyphens, starting with a letter or digit. A put
 atomically replaces the note. An unbound note remains current until replaced
 or forgotten. For each `--source`, the OS records an absolute file path and
@@ -133,7 +133,7 @@ passed to the worker. Add `--call-timeout SECONDS` for an individual invocation
 deadline. With `--failure collect`, the parent may inspect child error strings.
 The receipt lists failed tasks even if the parent returns a completed result.
 
-`--workspace NAME` runs the root inside a named project. Every delegation
+`--space NAME` runs the root inside a named project. Every delegation
 saves the parent and forks one branch per child. Use `--overlay` for OverlayFS
 branches on the installed system, or allow ordinary independent copies.
 Branches stay on disk for inspection. Writes are not merged automatically.

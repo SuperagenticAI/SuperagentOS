@@ -8,7 +8,7 @@ files. They exercise rejection of unsafe targets, key validation, a round trip
 through a seed ISO, stdio negotiation, HTTP agent-card discovery, concurrent
 memory updates, stale inputs, nested delegation and controller failure modes.
 
-Use [the build instructions](../README.md#build-and-test) to create the media.
+Use [the build instructions](build.md) to create the media.
 A clean build calls `build/bootstrap.sh` with a new temporary directory. It
 checks the Debian keyring, resolves packages with mmdebstrap, installs a
 native kernel and builds the live initramfs. `build/media.sh` adds the overlay,
@@ -32,7 +32,10 @@ initialized machine ID. It then checks the standalone QCOW2 and partition
 geometry, runs read-only ext4 checks and scans the directory tree using
 debugfs. A machine ID, enrollment key, SSH host key or random seed fails
 the template check. Both media checks compare the configured overlay files,
-including SSH, firewall and sudo policy, with the checkout. The disk check
+including SSH, firewall and sudo policy, with the checkout. They require
+the packaged version file to match `VERSION` and the four guest entry
+points to be root-owned with mode 0755. CI reports the change in image
+bytes relative to the published v0.5.0 assets in the job summary. The disk check
 also extracts the fallback EFI loader from the FAT partition and verifies
 its PE architecture. The QCOW2 must contain a root-owned 0600 first-boot marker.
 
@@ -53,7 +56,14 @@ explicit guest sync is allowed between task start and the forced stop. This
 tests guest crash recovery. Host power loss and device write caches are
 outside this test.
 
-Run `make smoke` to test an existing artifact. For the same Codex gate used in
+Run `make smoke` to test an existing artifact. Both architecture jobs run
+the real Monty interpreter in the installed guest. Set `MONTY_SMOKE=true`
+to include this test locally. The host fetches the pinned wheels and
+the guest checks them again during offline installation. The test requires
+successful arithmetic, rejection of an unsupported import and denial of
+a host filesystem read.
+
+For the same Codex gate used in
 CI, point `CODEX_ARCHIVE` at the appropriate unmodified npm tarball. The guest
 checks its pinned SHA-256 before extracting the CLI. For example, on AMD64 use
 

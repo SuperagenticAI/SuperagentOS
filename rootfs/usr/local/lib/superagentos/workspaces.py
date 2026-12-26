@@ -14,18 +14,19 @@ import tempfile
 import uuid
 from pathlib import Path
 
-from state import digest, flush_directory, name, save, state_dir
+from state import database, digest, flush_directory, identifier, name, save, state_dir, storage
 
 
 def root():
     return Path(os.getenv("SAOS_WORK_ROOT", "/work")).resolve(strict=True)
 
 
-def index():
+def index(*, create=True):
     path = root() / ".saos"
     if path.is_symlink():
         raise ValueError("unsafe workspace metadata")
-    path.mkdir(mode=0o700, exist_ok=True)
+    if create:
+        path.mkdir(mode=0o700, exist_ok=True)
     return path
 
 
@@ -39,7 +40,9 @@ def lock():
 def slot(project):
     path = root() / name(project)
     if path.is_symlink():
-        raise ValueError("a workspace must be a real directory")
+        raise ValueError("a space must be a real directory")
+    if storage().resolve().is_relative_to(path):
+        raise ValueError("keep SAOS_STATE_DIR outside the Agent Space")
     return path
 
 
@@ -48,12 +51,103 @@ def workspace(project):
     if not path.is_dir():
         raise ValueError("unknown workspace")
     if branch(project).exists() and not path.is_mount():
-        raise ValueError("overlay is offline, run saos workspace mount " + project)
+        raise ValueError("overlay is offline, run saos space mount " + project)
     return path
 
 
+def retire_identity(project):
+    """Called under lock before deleting a space or publishing a new name."""
+    saved = index() / "identities" / name(project)
+    try:
+        saved.unlink()
+    except FileNotFoundError:
+        return
+    flush_directory(saved.parent)
+
+
+def create(project):
+    """Create under lock. A preexisting directory must keep its identity."""
+    path = slot(project)
+    if path.exists() or branch(project).exists():
+        raise ValueError("destination exists")
+    retire_identity(project)
+    path.mkdir(mode=0o700)
+    flush_directory(path.parent)
+
+
+def identity(project, *, resume=False):
+    """Keep the ID outside the tree exchanged during restore. Index old spaces lazily."""
+    with lock():
+        # On resume the scheduler remounts an offline OverlayFS root before invoking its worker.
+        if not resume:
+            workspace(project)
+        elif not slot(project).is_dir():
+            raise ValueError("original Agent Space is missing")
+        directory = index() / "identities"
+        directory.mkdir(exist_ok=True)
+        path = directory / name(project)
+        if path.exists():
+            return identifier(json.loads(path.read_bytes()))
+        value = uuid.uuid4().hex
+        save(path, value)
+        flush_parents(index())
+        return value
+
+
+def remember_command(sid, record):
+    """Bound the per-space view without scanning or copying command logs."""
+    folder = state_dir("recent")
+    path = folder / (identifier(sid) + ".json")
+    with path.with_suffix(".lock").open("a") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        previous = json.loads(path.read_bytes()) if path.exists() else []
+        summary = {key: record[key] for key in ("run", "exit_code", "timed_out")}
+        save(path, [summary, *previous[:19]])
+
+
+def status(project):
+    path = slot(project)
+    if not path.is_dir():
+        raise ValueError("unknown space")
+    overlay = branch(project).exists()
+    info = dict(name=project, path=str(path), overlay=overlay, mounted=path.is_mount(),
+                checkpoints=sorted(p.name for p in (index() / "snapshots" / project).glob("*")
+                                   if not p.name.startswith(".")))
+    if overlay and not info["mounted"]:
+        return dict(info, available=False)
+    sid = identity(project)
+    info.update(id=sid, available=True, writable=os.access(path, os.R_OK | os.W_OK | os.X_OK),
+                memory=[], tasks=[], commands=[])
+    recent = storage() / "recent" / (sid + ".json")
+    if recent.exists():
+        for item in json.loads(recent.read_bytes()):
+            run = identifier(item["run"])
+            info["commands"].append(dict(run=run, exit_code=item["exit_code"], timed_out=item["timed_out"],
+                                         output=(storage() / "commands" / run / "receipt.json").is_file(),
+                                         trace=(storage() / "traces" / (run + ".jsonl")).is_file()))
+    # Keep goals, command arguments, note contents and artifact bytes private.
+    if (storage() / "memory.sqlite3").exists():
+        import memory
+        with database("memory") as db:
+            memory.setup(db)
+            info["memory"] = [r[0].split(":", 1)[1] for r in db.execute(
+                "SELECT key FROM notes WHERE key GLOB ? ORDER BY updated DESC LIMIT 20", (sid + ":*",))]
+    if (storage() / "tasks.sqlite3").exists():
+        import tasks
+        with database("tasks") as db:
+            tasks.setup(db)
+            for run, meta in db.execute(
+                    "SELECT id,meta FROM runs WHERE json_extract(meta,'$.space_id')=? "
+                    "ORDER BY json_extract(meta,'$.started') DESC LIMIT 20", (sid,)):
+                count = db.execute("SELECT sum(json_array_length(data,'$.artifacts')) FROM nodes "
+                                   "WHERE run=?", (run,)).fetchone()[0]
+                info["tasks"].append(dict(run=run, status=json.loads(meta)["status"], artifacts=count or 0,
+                                          trace=(storage() / "traces" / (run + ".jsonl")).is_file()))
+    return info
+
+
 def branch(project):
-    return index() / ("branch-" + name(project))
+    return index(create=False) / ("branch-" + name(project))
 
 
 def point(project, label):
@@ -126,7 +220,7 @@ def copy_tree(source, target):
     if target.exists() or target.is_symlink():
         raise ValueError("destination already exists")
     target.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".tmp-") as tmp:
         tree = Path(tmp) / "tree"
         subprocess.run(["cp", "-a", "--reflink=auto", "--", source, tree], check=True)
         flush_tree(tree)
@@ -167,6 +261,7 @@ def fork(project, label, target, overlay=False):
         info = branch(target)
         if info.exists() or path.exists():
             raise ValueError("destination exists")
+        retire_identity(target)
         if not overlay:
             copy_tree(src, path)
         else:
@@ -197,7 +292,7 @@ def fork(project, label, target, overlay=False):
 
 
 def restore(project, label):
-    with lock():
+    with usage(exclusive=True), lock():
         target = workspace(project)
         if target.is_mount() or branch(project).exists():
             raise ValueError("restore into a normal workspace, or fork a new branch")
@@ -257,7 +352,7 @@ def delete(args):
         else:
             path = slot(project)
         removable(path, root())
-        if args.command == "workspace":
+        if args.command != "checkpoint":
             info = branch(project)
             if info.exists() or info.is_symlink():
                 removable(info, index())
@@ -276,30 +371,33 @@ def delete(args):
                     subprocess.run(["sudo", "-n", "rm", "-rf", "--one-file-system",
                                     "--", retired], check=True)
                 flush_directory(info.parent)
+            retire_identity(project)
         shutil.rmtree(path)
         flush_directory(path.parent)
     return {"deleted": str(path)}, 0
 
 
 def handle(args):
-    if args.command == "workspace" and args.action == "list":
+    if args.action == "status":
+        return status(args.project), 0
+    if args.command != "checkpoint" and args.action == "list":
         with lock():
             return [dict(name=p.name, overlay=branch(p.name).is_dir(), mounted=p.is_mount())
                     for p in sorted(root().iterdir()) if not p.is_symlink() and p.is_dir()
                     and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,95}", p.name)
-                    and not state_dir().resolve().is_relative_to(p)], 0
+                    and not storage().resolve().is_relative_to(p)], 0
     if args.action == "delete":
         return delete(args)
     project = args.project
     path = slot(project)
     if args.action == "create":
         with lock():
-            path.mkdir(mode=0o700)
+            create(project)
     elif args.action == "mount":
         with lock():
             mount(project)
     elif args.action == "unmount":
-        with lock():
+        with usage(exclusive=True), lock():
             if not branch(project).is_dir() or not path.is_mount():
                 raise ValueError("expected a mounted branch")
             subprocess.run(["sudo", "-n", "umount", "--", path], check=True)
@@ -322,13 +420,15 @@ def handle(args):
 
 
 def configure(commands):
-    groups = {"workspace": ["create", "mount", "unmount", "list", "delete"],
+    groups = {"space": ["create", "list", "status", "mount", "unmount", "delete"],
               "checkpoint": ["save", "list", "diff", "restore", "fork", "delete"]}
     for group, names in groups.items():
-        actions = commands.add_parser(group).add_subparsers(dest="action", required=True)
+        parser = (commands.add_parser("space", aliases=["workspace"], help="manage Agent Spaces under /work")
+                  if group == "space" else commands.add_parser(group))
+        actions = parser.add_subparsers(dest="action", required=True)
         for action in names:
             cmd = actions.add_parser(action)
-            if group == "workspace" and action == "list":
+            if group == "space" and action == "list":
                 continue
             cmd.add_argument("project")
             if action == "delete":

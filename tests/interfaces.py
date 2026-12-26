@@ -29,6 +29,23 @@ class API(Case):
         self.assertEqual(answer["result"]["stdout"], "a;b\n")
         self.assertIn("error", items[-1])
 
+    def test_mcp_space_and_alias(self):
+        self.invoke("space", "create", "api")
+        self.invoke("memory", "put", "only-here", "--workspace", "api", data="needle")
+        calls = []
+        for selector in ({"space": "api"}, {"workspace": "api"}, {"space": ""}, {"space": "api", "workspace": "api"}):
+            for tool, payload in (("exec", {"argv": ["pwd"]}), ("search", {"query": "needle"})):
+                calls.append(dict(jsonrpc="2.0", id=len(calls), method="tools/call",
+                                  params=dict(name="saos_" + tool, arguments={**payload, **selector})))
+        request = "".join(json.dumps(q) + "\n" for q in calls)
+        rows = [json.loads(line) for line in self.call("mcp", "serve", data=request).splitlines()]
+        self.assertEqual(len(rows), 8)
+        answers = [json.loads(r["result"]["content"][0]["text"])["result"] for r in rows[:4]]
+        for i in (0, 2):
+            self.assertEqual(answers[i]["stdout"].strip(), str(self.path / "api"))
+            self.assertEqual(answers[i+1][0]["key"], "only-here")
+        self.assertTrue(all(r["error"]["code"] == -32602 for r in rows[4:]))
+
     def test_api(self):
         path = self.path / "socket"
         with subprocess.Popen([CLI, "api", "serve", "--socket", path], cwd=self.path,
@@ -61,6 +78,19 @@ class API(Case):
                     "message": {"role": "user", "parts": [{"kind": "data", "data": {
                         "operation": "exec", "arguments": {"argv": ["echo", "world"]}}}]}}})
                 self.assertEqual(result["result"]["parts"][0]["data"]["result"]["stdout"], "world\n")
+                self.invoke("space", "create", "proj")
+                self.invoke("memory", "put", "local", "--space", "proj", data="scoped")
+                self.assertEqual(call("/v1/search", {"query": "scoped"})["result"], [])
+                for name in ("space", "workspace"):
+                    params = {"query": "scoped", name: "proj"}
+                    self.assertEqual(call("/v1/search", params)["result"][0]["key"], "local")
+                    self.assertEqual(call("/v1/exec", {"argv": ["pwd"], name: "proj"})["result"]["stdout"].strip(),
+                                     str(self.path / "proj"))
+                    part = dict(kind="data", data=dict(operation="search", arguments=params))
+                    req = dict(jsonrpc="2.0", id=2, method="message/send",
+                               params=dict(message=dict(role="user", parts=[part])))
+                    reply = call("/a2a", req)["result"]["parts"][0]["data"]
+                    self.assertEqual(reply["result"][0]["key"], "local")
                 unknown = call("/a2a", {"jsonrpc": "2.0", "method": "unknown", "id": 2})
                 self.assertEqual(unknown["error"]["code"], -32601)
             finally:

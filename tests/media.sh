@@ -35,7 +35,12 @@ test ! -s "$tmp/machine-id"
 # The installed root inherits these attributes when the installer extracts it.
 unsquashfs -lln -max-depth 1 "$fs" > "$tmp/root-mode"
 grep -Eq '^drwxr-xr-x[[:space:]]+0/0[[:space:]].* squashfs-root$' "$tmp/root-mode"
-unsquashfs -ls "$fs" > "$tmp/list"
+unsquashfs -cat "$fs" etc/superagentos/version | cmp VERSION -
+unsquashfs -lln "$fs" > "$tmp/list"
+grep -Eq '^-rw-r--r-- +0/0 +.* squashfs-root/etc/superagentos/version$' "$tmp/list"
+for program in bin/saos bin/saos-probe sbin/sa-install lib/superagentos/enroll; do
+    grep -Eq "^-rwxr-xr-x +0/0 +.* squashfs-root/usr/local/$program$" "$tmp/list"
+done
 if grep -E '/(authorized_keys2?|ssh_host_.*_key([.]pub)?|random-seed)$' "$tmp/list"; then
     echo "Found embedded machine identity" >&2
     exit 1
@@ -45,3 +50,18 @@ while read -r source; do
 done < build/overlay.list
 echo "PASS $name: EFI, filesystem, manifest, identity and guest programs"
 python3 tests/disk.py "out/$name.qcow2" "$tmp"
+
+# Published v0.5.0 release asset sizes in bytes. Report growth for human review.
+if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+    python3 - "$name" "$arch" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+from pathlib import Path
+import sys
+name, arch = sys.argv[1:]
+baseline = {"amd64": (377405440, 334364672), "arm64": (393877504, 329646080)}
+print(f"### {arch} image sizes compared with v0.5.0\n")
+print("| Image | Bytes | Change |\n| --- | ---: | ---: |")
+for suffix, old in zip(("iso", "qcow2"), baseline[arch]):
+    size = Path("out", f"{name}.{suffix}").stat().st_size
+    print(f"| {suffix} | {size:,} | {size / old - 1:+.2%} |")
+PY
+fi

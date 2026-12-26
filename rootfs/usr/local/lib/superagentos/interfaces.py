@@ -22,13 +22,14 @@ NUMBER = {"type": "integer", "minimum": 0}
 COMMANDS = {
     "exec": ("Execute an argv array, returning a bounded command receipt.", ["argv"],
              {"argv": {"type": "array", "items": TEXT, "minItems": 1},
-              "workspace": TEXT, "timeout": NUMBER, "inline": NUMBER, "track": {"type": "boolean"}}),
+              "space": TEXT, "workspace": TEXT, "timeout": NUMBER, "inline": NUMBER, "track": {"type": "boolean"}}),
     "output": ("Read a saved output page by byte offset.", ["run"],
                {"run": TEXT, "stream": {"type": "string", "enum": ["stdout", "stderr"]},
                 "offset": NUMBER, "limit": NUMBER}),
     "context": ("Read a slice of a regular file without loading the whole file.", ["path"],
                 {"path": TEXT, "offset": NUMBER, "limit": NUMBER}),
-    "search": ("Find fresh local notes by phrase.", ["query"], {"query": TEXT, "tag": TEXT}),
+    "search": ("Find fresh local notes by phrase.", ["query"],
+               {"query": TEXT, "tag": TEXT, "space": TEXT, "workspace": TEXT}),
 }
 TOOLS = [{"name": "saos_" + key, "description": text, "inputSchema": {
     "type": "object", "properties": fields, "required": required, "additionalProperties": False}}
@@ -64,6 +65,12 @@ def dispatch(key, parameters):
                 or kind == "integer" and value < 0
                 or "enum" in schema[field] and value not in schema[field]["enum"]):
             raise ValueError("invalid argument")
+    if "workspace" in args:
+        if "space" in args:
+            raise ValueError("provide only one space selector")
+        args["space"] = args.pop("workspace")
+    if "space" in args:
+        state.name(args["space"])  # An empty selector must never fall back to global memory.
     if key == "exec":
         argv = args.pop("argv")
         if not argv or not all(isinstance(arg, str) and "\0" not in arg for arg in argv):

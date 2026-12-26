@@ -85,6 +85,12 @@ def verify(image, scratch):
     files = tree(root)
     check(files.get("/etc/superagentos/first-boot") == ("100600", "0", "0"),
           "missing or insecure first-boot marker")
+    version = "/etc/superagentos/version"
+    check(files.get(version) == ("100644", "0", "0") and
+          run("debugfs", "-R", "cat " + version, root) == Path("VERSION").read_bytes(),
+          "invalid QCOW2 version file")
+    for program in ("bin/saos", "bin/saos-probe", "sbin/sa-install", "lib/superagentos/enroll"):
+        check(files.get("/usr/local/" + program) == ("100755", "0", "0"), f"unsafe {program}")
     for source in Path("build/overlay.list").read_text().splitlines():
         program = source.removeprefix("rootfs/")
         if program.startswith("etc/"):
@@ -92,6 +98,9 @@ def verify(image, scratch):
             check(files.get("/" + program) == (mode, "0", "0"), f"unsafe {program}")
         check(run("debugfs", "-R", "cat /" + program, root) == Path("rootfs", program).read_bytes(),
               f"unexpected {program}")
+    icon = "/usr/share/icons/hicolor/scalable/apps/superagentos.svg"
+    check(run("debugfs", "-R", f"cat {icon}", root) == Path("docs/brand/superagentos.svg").read_bytes(),
+          "unexpected QCOW2 system icon")
     check(f'BUILD_ID="{image.stem}"'.encode() in run("debugfs", "-R", "cat /etc/os-release", root),
           "wrong QCOW2 build identity")
     print(f"PASS {image.name} standalone GPT, ext4, first-boot marker, {len(files)} clean entries")

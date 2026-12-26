@@ -13,3 +13,8 @@ https://github.com/omacom/omarchy
 https://github.com/pingdotgg/t3os
 
 No source files from either reference project are included.
+
+The optional ACP discovery list (acp.json) contains names and IDs from the
+Agent Client Protocol Registry, retrieved 26 December 2026.
+https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json
+Registry entries are provided for discovery only.
