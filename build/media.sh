@@ -89,8 +89,9 @@ grep -qx 'scripts/live' "$work/initrd-list"
 
 # UEFI removable-media path. GRUB boots directly, with no interactive menu.
 echo "$name" > "$media/live/SuperagentOS"
-cat > "$root/tmp/live.cfg" <<EOF
-echo 'SuperagentOS  >_  Live installer  /  $version  /  $arch'
+cat "$root/usr/local/lib/superagentos/boot.cfg" > "$root/tmp/live.cfg"
+cat >> "$root/tmp/live.cfg" <<EOF
+echo 'Live installer  /  $version  /  $arch'
 search --no-floppy --file --set=root /live/SuperagentOS
 linux /live/vmlinuz boot=live noeject noswap console=tty0 console=$serial,115200n8
 initrd /live/initrd.img

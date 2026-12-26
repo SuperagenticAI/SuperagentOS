@@ -1,0 +1,290 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>SuperagentOS · Agent Space preview</title>
+<style>
+  * { box-sizing:border-box }
+  :root { color-scheme:dark; --muted:#bcb6cc; --rule:#332c42; --amber:#ffbf4d; --ink:#0b0913 }
+  body { margin:0; background:radial-gradient(ellipse at 10% 0%,#21103780,transparent 60%),var(--ink);
+    min-height:100vh; color:#f9f6ff; font:16px/1.5 'Segoe UI',Arial,sans-serif }
+  [hidden] { display:none !important }
+  header, main, footer { width:min(1100px,90%); margin:auto }
+  header, footer, .row, .bar, .brand { display:flex; justify-content:space-between; align-items:center; gap:12px }
+  header { border-bottom:1px solid var(--rule); padding:26px 0 }
+  .brand { font-size:26px; letter-spacing:-1px }
+  .brand svg { width:46px }
+  main { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:8%; padding:46px 0 }
+  h1, h2, p { margin:0 }
+  h1 { margin:10px 0; font-size:clamp(32px,4vw,46px); letter-spacing:-.045em; font-weight:500; line-height:1.15 }
+  h1:focus { outline:none }
+  h2 { font-size:20px; font-weight:500; letter-spacing:-.02em }
+  p, small, footer { color:var(--muted) }
+  .label, code { font-family:'Liberation Mono',monospace }
+  .label { text-transform:uppercase; font-size:12px; letter-spacing:1.7px; color:var(--amber) }
+  button, select, input { font:inherit; color:inherit; border-radius:9px; accent-color:#ffab08 }
+  button, select, input[type=search] { background:#17141f; border:1px solid #494058; padding:10px 16px }
+  button, select, summary, input[type=checkbox], label { cursor:pointer }
+  button:hover, label:hover { background-color:#251d30 }
+  :focus-visible { outline:2px solid var(--amber); outline-offset:4px }
+  button.primary { background:var(--amber); color:#1c1002; font-weight:bold; border:none; padding:12px 21px }
+  button.primary:hover { background:#ffd27d }
+  label { padding:12px 16px; display:flex; align-items:center; gap:14px; background:#17141f; border:1px solid var(--rule); border-radius:10px }
+  label:has(input:checked) { background:#2b2029; border-color:#ffab08 }
+  label small { margin-left:auto; text-align:right }
+  input[type=checkbox] { width:18px; height:18px; margin:0; flex:none }
+  .stack { display:grid; gap:8px; margin:22px 0 16px }
+  details { padding:6px 0; color:#dfc6ff }
+  summary, a { color:#d6baff }
+  details p, #note { font-size:14px; margin-top:12px }
+  input[type=search] { width:100%; margin-top:14px }
+  #results { margin:10px 0 0; color:#f9f6ff }
+  .bar { margin-top:26px; flex-wrap:wrap }
+  aside { align-self:start; background:linear-gradient(150deg,#211b30,#110f1b); border:1px solid #40354f; border-radius:18px; overflow:hidden }
+  .top, .bottom { padding:24px 28px }
+  .top { background:radial-gradient(ellipse at 50% 52%,#eb208d14,transparent 70%),radial-gradient(#957ac02d 1px,transparent 1px) center/18px 18px; text-align:center }
+  .top svg { width:102px; margin:3px auto 11px; display:block }
+  .top p { font-size:17px; max-width:27ch; margin:auto; line-height:1.4; color:#f9f6ff; text-wrap:balance }
+  .bottom { border-top:1px solid var(--rule); background:#13111c }
+  .bottom p { font-size:14px; margin-top:8px }
+  code { display:block; background:#080711; border-radius:7px; padding:13px; font-size:14px; color:#ff73af; margin:14px 0 }
+  code b { color:white }
+  code em { font-style:normal; color:var(--amber) }
+  #plan { display:grid; gap:12px; margin:12px 0; overflow-wrap:anywhere }
+  #plan .row, #summary .row { border-bottom:1px solid var(--rule); padding-bottom:10px; font-size:15px }
+  #plan small { text-align:right }
+  #access label { justify-content:space-between; flex-wrap:wrap }
+  select { max-width:100%; padding:8px; font-size:14px; background:var(--ink) }
+  footer { border-top:1px solid var(--rule); padding:20px 0; font-size:14px; flex-wrap:wrap }
+  @media(max-width:820px) {
+    main { grid-template-columns:100%; gap:26px; padding:26px 0 }
+    .top { display:flex; align-items:center; text-align:left; gap:16px; padding:18px 20px }
+    .top p { margin:0; max-width:none; font-size:15px }
+    .top svg { flex:none; width:54px; margin:0 }
+    .bottom { padding:20px }
+    header { padding:18px 0 }
+    .brand { font-size:21px; gap:7px }
+    .brand svg { width:34px }
+    .label { font-size:11px; letter-spacing:1px }
+    label { padding:12px; gap:9px; font-size:15px }
+    .bar button { padding:11px 15px; font-size:15px }
+    footer { font-size:13px }
+  }
+</style>
+<header>
+  <div class="brand">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-hidden="true" id="symbol">
+  <defs>
+    <linearGradient id="loop" x1="14" y1="103" x2="138" y2="82" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8F39F6"/>
+      <stop offset=".47" stop-color="#EA208D"/>
+      <stop offset=".74" stop-color="#FF553C"/>
+      <stop offset="1" stop-color="#FFAB08"/>
+    </linearGradient>
+  </defs>
+  <path d="M15.7 99 62 20.3Q71 5 80 20.3L141.5 124.8Q147.5 135 135.5 135H50.4Q30.4 135 40.4 118L71 66 94.5 106"
+        fill="none" stroke="url(#loop)" stroke-width="20.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+    <span>Superagent<b>OS</b></span>
+  </div>
+  <span class="label">Setup preview</span>
+</header>
+<main>
+  <section>
+    <div id="stage" class="label">01 &nbsp; / &nbsp; Agents</div>
+    <h1 id="title" tabindex="-1">Choose your agents</h1>
+    <p id="intro">Select one or more CLIs, or skip this step to use an external agent over SSH.</p>
+    <div id="agents">
+      <div class="stack" id="featured"></div>
+      <details id="more">
+        <summary>More agents in the ACP registry</summary>
+        <p>Search a sample of ACP entries or open the
+          <a href="https://agentclientprotocol.com/registry" target="_blank" rel="noopener noreferrer">full ACP registry ↗</a>.
+          Some entries are adapters. Selections here need a manual compatibility review.</p>
+        <input id="query" type="search" placeholder="Search by name" aria-label="Search ACP examples" autocomplete="off">
+        <div id="results" class="stack"></div>
+        <p id="count" aria-live="polite"></p>
+      </details>
+    </div>
+    <div id="access" class="stack" hidden></div>
+    <div id="review" hidden>
+      <div id="summary" class="stack"></div>
+      <p id="checks"></p>
+    </div>
+    <div class="bar">
+      <button id="back" hidden>← Back</button>
+      <button id="skip">Skip setup</button>
+      <button class="primary" id="next">Continue →</button>
+    </div>
+    <p id="note">Preview only. This page never installs software, reads credentials or connects to your machine.</p>
+  </section>
+  <aside>
+    <div class="top">
+      <svg viewBox="0 0 160 160" aria-hidden="true"><use href="#symbol"/></svg>
+      <p>The Agent Operating System for Recursive Intelligence.</p>
+    </div>
+    <div class="bottom">
+      <div class="row"><h2>Agent Space</h2><span class="label" id="total" aria-live="polite"></span></div>
+      <code>agent@superagentos <b>/work</b> <em>&gt;_</em></code>
+      <div id="plan"></div>
+      <div id="commands" hidden>
+        <p>In a signed-in SSH session, start with</p>
+        <code>cd /work<br>saos info | jq .<br>saos --help</code>
+      </div>
+      <p id="hint"></p>
+    </div>
+  </aside>
+</main>
+<footer><span>Bring your own intelligence. Give it a better Agent Experience.</span><span>SuperagentOS &nbsp; / &nbsp; 0.6 design</span></footer>
+<script>
+  const get = id => document.getElementById(id)
+  const featured = [
+    ['OpenAI Codex', 'OpenAI', 'OPENAI_API_KEY'],
+    ['Claude Code', 'Anthropic', 'ANTHROPIC_API_KEY'],
+    ['Antigravity CLI', 'Google'],
+    ['Grok Build', 'xAI'],
+    ['SuperQode', 'Superagentic AI']
+  ]
+  // Illustrative names only. Keep packages and launch commands out of the preview.
+  const examples = ['Amp', 'Auggie CLI', 'Cline', 'Cursor', 'DeepAgents', 'Factory Droid',
+    'Gemini CLI', 'GitHub Copilot', 'GitLab Duo', 'goose', 'Kilo', 'Kimi Code',
+    'Kiro CLI', 'Mistral Vibe', 'OpenCode', 'Qwen Code']
+  const account = 'GitHub CLI'
+  const chosen = new Set()
+  const prefs = new Map()
+  let step = 0
+  let skipped = false
+
+  function addRow(container, title, value) {
+    const row = document.createElement('div')
+    row.className = 'row'
+    const detail = document.createElement('small')
+    detail.textContent = value
+    row.append(title, detail)
+    container.append(row)
+  }
+
+  function updatePlan() {
+    get('plan').replaceChildren()
+    get('total').textContent = chosen.size ? chosen.size + ' selected' : 'SSH'
+    if (!chosen.size) addRow(get('plan'), 'External agent', 'No local agent')
+    for (const name of chosen) {
+      const manual = examples.includes(name)
+      addRow(get('plan'), name, manual ? 'Review only' : (prefs.get(name) || 'CLI sign-in'))
+    }
+    if (prefs.has(account)) addRow(get('plan'), account, prefs.get(account))
+    get('hint').textContent = chosen.size ? 'Selected agents share this machine and its files.' :
+      'Use the existing SSH key to work with Bash, Python and Git.'
+    get('skip').textContent = chosen.size ? 'Clear selection' : 'Skip setup'
+    get('next').textContent = ['Continue →', 'Review plan →', 'Start over'][step]
+  }
+
+  function choice(list, name, vendor) {
+    const label = document.createElement('label')
+    const check = document.createElement('input')
+    check.type = 'checkbox'
+    check.checked = chosen.has(name)
+    check.addEventListener('change', () => {
+      if (check.checked) chosen.add(name)
+      else { chosen.delete(name); prefs.delete(name) }
+      updatePlan()
+    })
+    const detail = document.createElement('small')
+    detail.textContent = vendor
+    label.append(check, name, detail)
+    list.append(label)
+  }
+
+  function search() {
+    const query = get('query').value.trim().toLowerCase()
+    const matches = examples.filter(name => name.toLowerCase().includes(query))
+    get('results').replaceChildren()
+    if (query) for (const name of matches.slice(0, 5)) choice(get('results'), name, 'ACP example')
+    get('count').textContent = !query ? '' : matches.length > 5 ? 'Showing five matches. Type more to narrow the list.' :
+      matches.length ? '' : 'No sample match. Try the full registry.'
+  }
+
+  function access(name, key) {
+    const label = document.createElement('label')
+    const select = document.createElement('select')
+    const options = name === account ? ['Skip', 'CLI sign-in'] : ['CLI sign-in', 'Decide later']
+    if (key) options.push('.env · ' + key)
+    for (const text of options) select.add(new Option(text, text))
+    select.value = prefs.get(name) || options[0]
+    select.addEventListener('change', () => {
+      if (select.value === 'Skip') prefs.delete(name)
+      else prefs.set(name, select.value)
+      updatePlan()
+    })
+    label.append(name, select)
+    get('access').append(label)
+  }
+
+  const steps = [
+    ['Agents', get('title').textContent, get('intro').textContent],
+    ['Access', 'Choose how to sign in', 'Each CLI manages its own account. The .env options show example variable names only. Agents with root access can read local secrets.'],
+    ['Review', 'Review your plan', 'This preview ends here. Your machine and accounts are unchanged.']
+  ]
+
+  function show(index) {
+    step = index
+    const [name, title, intro] = steps[step]
+    get('stage').textContent = '0' + (step + 1) + ' / ' + name
+    get('title').textContent = title
+    get('intro').textContent = intro
+    get('back').hidden = !step
+    get('skip').hidden = !!step
+    get('agents').hidden = step !== 0
+    get('access').hidden = step !== 1
+    get('review').hidden = step !== 2
+    get('commands').hidden = step !== 2
+    get('plan').hidden = step === 2
+    get('access').replaceChildren()
+    if (step === 1) {
+      for (const [name, , key] of featured) if (chosen.has(name)) access(name, key)
+      access(account, 'GH_TOKEN')
+    }
+    updatePlan()
+    if (step === 2) {
+      get('summary').replaceChildren()
+      addRow(get('summary'), 'Agent Space', '/work')
+      for (const row of get('plan').children) get('summary').append(row.cloneNode(true))
+      get('checks').textContent = chosen.size || prefs.has(account)
+        ? 'Check package sources and CPU support before installing. Verify sign-in and project access separately.'
+        : 'Use your enrolled SSH key. You can add tools later.'
+    }
+    get('title').focus({preventScroll:true})
+    window.scrollTo(0,0)
+  }
+
+  function clear() {
+    skipped = false
+    chosen.clear()
+    prefs.clear()
+    get('more').open = false
+    get('query').value = ''
+    search()
+    get('featured').replaceChildren()
+    for (const [name, vendor] of featured) choice(get('featured'), name, vendor)
+    updatePlan()
+  }
+
+  get('query').oninput = search
+  get('skip').onclick = () => {
+    const skip = !chosen.size
+    clear()
+    if (skip) { skipped = true; show(2) }
+  }
+  get('next').onclick = () => {
+    if (step === 2) { clear(); show(0) }
+    else show(step + 1)
+  }
+  get('back').onclick = () => {
+    show(skipped ? 0 : step - 1)
+    skipped = false
+  }
+  clear()
+</script>
+</html>

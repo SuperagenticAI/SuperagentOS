@@ -7,6 +7,9 @@ private key, home directory or cloud login into an ISO. A program running as
 
 ## Optional clients
 
+See the [Agent Space onboarding plan](onboarding.md) for the proposed
+optional picker.
+
 These are independent examples for the installed guest with internet access.
 Review vendor releases and pin the versions you trust. Package names here
 refer to public registries. None of these clients is required to boot or install.

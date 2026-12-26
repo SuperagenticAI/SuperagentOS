@@ -69,7 +69,8 @@ def mount(dev, path):
 def loader(stage, root_id):
     fmt, name, console = EFI[platform.machine()]
     cfg = stage / "grub.cfg"
-    cfg.write_text(f"""echo 'SuperagentOS  >_  Installed system'
+    banner = Path("/usr/local/lib/superagentos/boot.cfg").read_text()
+    cfg.write_text(banner + f"""echo 'Installed system'
 search --no-floppy --fs-uuid --set=root {root_id}
 linux /vmlinuz root=UUID={root_id} ro rootwait console=tty0 console={console},115200n8
 initrd /initrd.img

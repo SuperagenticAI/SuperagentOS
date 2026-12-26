@@ -1,85 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-label="SuperagentOS — The Agent Operating System for Recursive Intelligence" font-family="Liberation Sans, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-label="SuperagentOS — The Agent Operating System for Recursive Intelligence." font-family="Liberation Sans, Arial, sans-serif">
   <defs>
-    <radialGradient id="ember"><stop stop-color="#f33782" stop-opacity=".18"/><stop offset="1" stop-color="#fc2356" stop-opacity="0"/></radialGradient>
-    <linearGradient id="night"><stop stop-color="#170e2b"/><stop offset=".58" stop-color="#0b0913"/><stop offset="1" stop-color="#1f101e"/></linearGradient>
-    <linearGradient id="line"><stop stop-color="#8538fb"/><stop offset=".55" stop-color="#f02089"/><stop offset="1" stop-color="#ffb41e"/></linearGradient>
-    <pattern id="field" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.1" fill="#d18fff" opacity=".19"/></pattern>
-  </defs>
-  <rect width="1200" height="320" fill="url(#night)"/>
-  <rect width="1200" height="320" fill="url(#field)"/>
-  <ellipse cx="1128" cy="20" rx="350" ry="440" fill="url(#ember)"/>
-  <path d="M1008 278h92l55 -55h45" fill="none" stroke="#a253ff" opacity=".32"/>
-  <rect x="1008" y="276" width="4" height="4" fill="#a253ff"/>
-  <path d="M973 270h92l55 -55h80" fill="none" stroke="#a253ff" opacity=".32"/>
-  <rect x="973" y="268" width="4" height="4" fill="#a253ff"/>
-  <path d="M988 262h92l55 -55h65" fill="none" stroke="#a253ff" opacity=".32"/>
-  <rect x="988" y="260" width="4" height="4" fill="#a253ff"/>
-  <path d="M1003 254h92l55 -55h50" fill="none" stroke="#a253ff" opacity=".32"/>
-  <rect x="1003" y="252" width="4" height="4" fill="#a253ff"/>
-  <path d="M968 246h92l55 -55h85" fill="none" stroke="#a253ff" opacity=".32"/>
-  <rect x="968" y="244" width="4" height="4" fill="#a253ff"/>
-  <path d="M983 238h92l55 -55h70" fill="none" stroke="#a253ff" opacity=".32"/>
-  <rect x="983" y="236" width="4" height="4" fill="#a253ff"/>
-  <path d="M998 230h92l55 -55h55" fill="none" stroke="#a253ff" opacity=".32"/>
-  <rect x="998" y="228" width="4" height="4" fill="#a253ff"/>
-  <path d="M963 222h92l55 -55h90" fill="none" stroke="#fc40ac" opacity=".32"/>
-  <rect x="963" y="220" width="4" height="4" fill="#fc40ac"/>
-  <path d="M978 214h92l55 -55h75" fill="none" stroke="#fc40ac" opacity=".32"/>
-  <rect x="978" y="212" width="4" height="4" fill="#fc40ac"/>
-  <path d="M993 206h92l55 -55h60" fill="none" stroke="#fc40ac" opacity=".32"/>
-  <rect x="993" y="204" width="4" height="4" fill="#fc40ac"/>
-  <path d="M1008 198h92l55 -55h45" fill="none" stroke="#fc40ac" opacity=".32"/>
-  <rect x="1008" y="196" width="4" height="4" fill="#fc40ac"/>
-  <path d="M973 190h92l55 -55h80" fill="none" stroke="#fc40ac" opacity=".32"/>
-  <rect x="973" y="188" width="4" height="4" fill="#fc40ac"/>
-  <path d="M988 182h92l55 -55h65" fill="none" stroke="#fc40ac" opacity=".32"/>
-  <rect x="988" y="180" width="4" height="4" fill="#fc40ac"/>
-  <path d="M1003 174h92l55 -55h50" fill="none" stroke="#fc40ac" opacity=".32"/>
-  <rect x="1003" y="172" width="4" height="4" fill="#fc40ac"/>
-  <path d="M968 166h92l55 -55h85" fill="none" stroke="#ff7345" opacity=".32"/>
-  <rect x="968" y="164" width="4" height="4" fill="#ff7345"/>
-  <path d="M983 158h92l55 -55h70" fill="none" stroke="#ff7345" opacity=".32"/>
-  <rect x="983" y="156" width="4" height="4" fill="#ff7345"/>
-  <path d="M998 150h92l55 -55h55" fill="none" stroke="#ff7345" opacity=".32"/>
-  <rect x="998" y="148" width="4" height="4" fill="#ff7345"/>
-  <path d="M963 142h92l55 -55h90" fill="none" stroke="#ff7345" opacity=".32"/>
-  <rect x="963" y="140" width="4" height="4" fill="#ff7345"/>
-  <path d="M978 134h92l55 -55h75" fill="none" stroke="#ff7345" opacity=".32"/>
-  <rect x="978" y="132" width="4" height="4" fill="#ff7345"/>
-  <path d="M993 126h92l55 -55h60" fill="none" stroke="#ff7345" opacity=".32"/>
-  <rect x="993" y="124" width="4" height="4" fill="#ff7345"/>
-  <path d="M1008 118h92l55 -55h45" fill="none" stroke="#ff7345" opacity=".32"/>
-  <rect x="1008" y="116" width="4" height="4" fill="#ff7345"/>
-  <path d="M973 110h92l55 -55h80" fill="none" stroke="#ffb428" opacity=".32"/>
-  <rect x="973" y="108" width="4" height="4" fill="#ffb428"/>
-  <path d="M988 102h92l55 -55h65" fill="none" stroke="#ffb428" opacity=".32"/>
-  <rect x="988" y="100" width="4" height="4" fill="#ffb428"/>
-  <path d="M1003 94h92l55 -55h50" fill="none" stroke="#ffb428" opacity=".32"/>
-  <rect x="1003" y="75" width="4" height="4" fill="#ffb428"/>
-  <path d="M968 86h92l55 -55h85" fill="none" stroke="#ffb428" opacity=".32"/>
-  <rect x="968" y="84" width="4" height="4" fill="#ffb428"/>
-  <g transform="translate(78 63) scale(1.31)" fill="none">
-  <defs>
-    <linearGradient id="stem" x1="53" y1="22" x2="10" y2="128" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#8F39F6"/><stop offset=".57" stop-color="#EA208D"/><stop offset="1" stop-color="#FF553C"/>
-    </linearGradient>
-    <linearGradient id="cap" x1="73" y1="20" x2="127" y2="108" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#FF572D"/><stop offset=".62" stop-color="#FFAB08"/><stop offset="1" stop-color="#FFD454"/>
-    </linearGradient>
-    <linearGradient id="prompt" x1="62" y1="124" x2="98" y2="73" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#892CFF"/><stop offset="1" stop-color="#FF3478"/>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2=".6">
+      <stop stop-color="#180F2B"/><stop offset=".6" stop-color="#0B0913"/><stop offset="1" stop-color="#170D1D"/>
     </linearGradient>
   </defs>
-  <path fill="url(#stem)" d="M5 120 42 27Q45 20 52 20H73L32 124Q30 129 24 129H11Q2 129 5 120Z"/>
-  <path fill="url(#cap)" d="M80 20H94Q101 20 104 27L133 101 95 76 86 52 81 65 63 53Z"/>
-  <path stroke="url(#prompt)" stroke-width="19" stroke-linejoin="round" stroke-linecap="round" d="m65 78 31 21-47 20"/>
-  <rect x="92" y="113" width="51" height="16" rx="8" fill="url(#cap)"/>
-  <rect x="115" y="20" width="13" height="13" rx="2" fill="#FF8321"/>
-  <rect x="136" y="6" width="10" height="10" rx="1.5" fill="#FFBF25"/>
-  <rect x="139" y="37" width="15" height="15" rx="2" fill="#FF9E11"/>
+  <rect width="1200" height="320" fill="url(#ink)"/>
+<defs><clipPath id="bleed"><rect width="1200" height="320"/></clipPath></defs>
+<g clip-path="url(#bleed)" fill="none" stroke-width="1.35">
+<path d="M860 368l255 -432 217 367" stroke="#8F39F6" opacity="0.14"/>
+<path d="M879 368l255 -432 217 367" stroke="#8F39F6" opacity="0.15"/>
+<path d="M898 368l255 -432 217 367" stroke="#8F39F6" opacity="0.17"/>
+<path d="M917 368l255 -432 217 367" stroke="#8F39F6" opacity="0.18"/>
+<path d="M936 368l255 -432 217 367" stroke="#EA208D" opacity="0.19"/>
+<path d="M955 368l255 -432 217 367" stroke="#EA208D" opacity="0.21"/>
+<path d="M974 368l255 -432 217 367" stroke="#EA208D" opacity="0.22"/>
+<path d="M993 368l255 -432 217 367" stroke="#EA208D" opacity="0.23"/>
+<path d="M1012 368l255 -432 217 367" stroke="#FF553C" opacity="0.24"/>
+<path d="M1031 368l255 -432 217 367" stroke="#FF553C" opacity="0.26"/>
+<path d="M1050 368l255 -432 217 367" stroke="#FF553C" opacity="0.27"/>
+<path d="M1069 368l255 -432 217 367" stroke="#FF553C" opacity="0.28"/>
+<path d="M1088 368l255 -432 217 367" stroke="#FFAB08" opacity="0.30"/>
 </g>
-<text x="340" y="159" font-size="89" fill="#f9f6ff" letter-spacing="-2.3">Superagent<tspan font-weight="bold">OS</tspan></text>
-<text x="343" y="207" font-size="23" fill="#e1daed" >The Agent Operating System for Recursive Intelligence.</text>
-<text x="345" y="92" font-size="15" fill="#f7a458" font-family="DejaVu Sans Mono, monospace">S U P E R A G E N T I C   A I</text>
-<text x="343" y="247" font-size="19" fill="#ffc66e">Bring your own intelligence. Give it a better Agent Experience.</text>
+<g transform="translate(76 57) scale(1.35)">
+  <defs>
+    <linearGradient id="loop" x1="14" y1="103" x2="138" y2="82" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8F39F6"/>
+      <stop offset=".47" stop-color="#EA208D"/>
+      <stop offset=".74" stop-color="#FF553C"/>
+      <stop offset="1" stop-color="#FFAB08"/>
+    </linearGradient>
+  </defs>
+  <path d="M15.7 99 62 20.3Q71 5 80 20.3L141.5 124.8Q147.5 135 135.5 135H50.4Q30.4 135 40.4 118L71 66 94.5 106"
+        fill="none" stroke="url(#loop)" stroke-width="20.5" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="332" y="144" font-size="92" fill="#F9F6FF" letter-spacing="-4.1">Superagent<tspan font-weight="bold">OS</tspan></text>
+<text x="336" y="199" font-size="26" fill="#E5E0ED" letter-spacing="-.5">The Agent Operating System for Recursive Intelligence.</text>
+<text x="336" y="242" font-size="20" fill="#FFC45E">Bring your own intelligence. Give it a better Agent Experience.</text>
 </svg>

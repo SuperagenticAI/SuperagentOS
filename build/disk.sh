@@ -21,8 +21,9 @@ esp_id=$(cat /proc/sys/kernel/random/uuid)
 # preset-all and Debian's competing sshd-keygen on a missing machine-id.
 # With no machine-id file, PID 1 needs a writable root to create one
 # before networkd starts. The explicit marker gates enrollment.
-cat > "$root/tmp/disk.cfg" <<CFG
-echo 'SuperagentOS  >_  Virtual machine  /  $arch'
+cat "$root/usr/local/lib/superagentos/boot.cfg" > "$root/tmp/disk.cfg"
+cat >> "$root/tmp/disk.cfg" <<CFG
+echo 'Virtual machine  /  $arch'
 search --no-floppy --fs-uuid --set=root $root_id
 linux /vmlinuz root=UUID=$root_id rw rootwait systemd.condition_first_boot=no console=tty0 console=$serial,115200n8
 initrd /initrd.img

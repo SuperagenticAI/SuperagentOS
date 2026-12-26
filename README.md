@@ -4,7 +4,7 @@
 
 **Bring your own intelligence. Give it a better Agent Experience.**
 
-[Console and terminal preview](docs/brand/README.md) · [First hardware test](docs/hardware.md)
+[Console and terminal preview](docs/brand/README.md) · [Onboarding design](docs/onboarding.md) · [First hardware test](docs/hardware.md)
 
 SuperagentOS is a headless, installable Linux distribution for a single trusted
 agent operator per machine. The build uses a Debian 13 userspace and kernel,

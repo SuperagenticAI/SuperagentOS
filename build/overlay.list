@@ -15,6 +15,7 @@ rootfs/etc/systemd/system/ssh.service.d/10-superagentos.conf
 rootfs/etc/systemd/zram-generator.conf
 rootfs/usr/local/bin/saos
 rootfs/usr/local/bin/saos-probe
+rootfs/usr/local/lib/superagentos/boot.cfg
 rootfs/usr/local/lib/superagentos/enroll
 rootfs/usr/local/lib/superagentos/execution.py
 rootfs/usr/local/lib/superagentos/interfaces.py
