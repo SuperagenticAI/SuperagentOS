@@ -6,6 +6,7 @@ import itertools
 import json
 import os
 import selectors
+import shutil
 import signal
 import subprocess
 import sys
@@ -161,7 +162,35 @@ def export(args):
     return None, 0
 
 
+def prune(args):
+    if args.older_than_days < 0:
+        raise ValueError("expected nonnegative age")
+    cutoff = time.time() - args.older_than_days * 86400
+    selected = []
+    with workspaces.usage(exclusive=True):
+        base = state_dir("commands")
+        for folder in sorted(base.iterdir()):
+            if len(folder.name) != 32 or any(c not in "0123456789abcdef" for c in folder.name):
+                continue
+            receipt = folder / "receipt.json"
+            if folder.is_symlink() or receipt.is_symlink() or not receipt.is_file():
+                continue
+            if receipt.stat().st_mtime >= cutoff:
+                continue
+            workspaces.removable(folder, base)
+            selected.append(folder.name)
+        if args.confirm:
+            for run in selected:
+                shutil.rmtree(base / run)
+            state.flush_directory(base)
+    return {"runs": selected, "deleted": args.confirm}, 0
+
+
 def configure(commands):
+    logs = commands.add_parser("logs").add_subparsers(dest="action", required=True)
+    prune_cmd = logs.add_parser("prune")
+    prune_cmd.add_argument("--older-than-days", type=int, required=True)
+    prune_cmd.add_argument("--confirm", action="store_true")
     cmd = commands.add_parser("exec")
     place = cmd.add_mutually_exclusive_group()
     place.add_argument("--workspace")

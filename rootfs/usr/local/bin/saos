@@ -3,6 +3,7 @@
 """Describe this machine to programs over stdout. No background agent required."""
 
 import argparse
+import contextlib
 import json
 import os
 import platform
@@ -34,7 +35,7 @@ def main():
     request.configure(commands)
     workspaces.configure(commands)
     args = parser.parse_args()
-    handlers = {"memory": memory.memory, "task": tasks.task,
+    handlers = {"logs": execution.prune, "memory": memory.memory, "task": tasks.task,
                 "workspace": workspaces.handle, "checkpoint": workspaces.handle,
                 "exec": execution.execute, "output": execution.output, "trace": execution.export,
                 "request": request.handle, "context": interfaces.read_context,
@@ -42,7 +43,9 @@ def main():
     if args.command in handlers:
         state.caller_umask = os.umask(0o077)
         try:
-            result, code = handlers[args.command](args)
+            active = args.command in {"exec", "task", "output"}
+            with workspaces.usage() if active else contextlib.nullcontext():
+                result, code = handlers[args.command](args)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error, OverflowError, RecursionError,
                 subprocess.SubprocessError) as exc:
             result, code = {"error": str(exc)}, 2

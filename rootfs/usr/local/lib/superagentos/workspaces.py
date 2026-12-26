@@ -220,7 +220,66 @@ def restore(project, label):
         return saved
 
 
+@contextlib.contextmanager
+def usage(exclusive=False):
+    """Keep destructive maintenance out of active task/command sessions."""
+    with (state_dir() / "usage.lock").open("a") as handle:
+        try:
+            fcntl.flock(handle, (fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH) | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("active work or maintenance in progress") from None
+        yield
+
+
+def removable(path, base):
+    if (not path.is_dir() or path.resolve(strict=True) != path or not path.is_relative_to(base)
+            or path == base or Path.cwd().is_relative_to(path)
+            or state_dir().resolve().is_relative_to(path)):
+        raise ValueError("unsafe removal target")
+    # is_mount() alone misses bind mounts and mounts deeper in a tree.
+    for line in Path("/proc/self/mountinfo").read_text().splitlines():
+        mountpoint = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), line.split()[4])
+        if Path(mountpoint).is_relative_to(path):
+            raise ValueError("unmount before deletion")
+
+
+def delete(args):
+    if not args.confirm:
+        raise ValueError("deletion requires --confirm")
+    project = args.project
+    with usage(exclusive=True), lock():
+        if args.command == "checkpoint":
+            path = point(project, args.label)
+            for info in index().glob("branch-*"):
+                source = json.loads((info / "source.json").read_bytes())
+                if source["project"] == project and source["label"] == args.label:
+                    raise ValueError("checkpoint in use by overlay")
+        else:
+            path = slot(project)
+        removable(path, root())
+        if args.command == "workspace":
+            info = branch(project)
+            if info.exists():
+                removable(info, index())
+                if any(path.iterdir()):
+                    raise ValueError("nonempty offline mountpoint")
+                with contextlib.suppress(FileNotFoundError):
+                    (info / "work" / "work").rmdir()
+                shutil.rmtree(info)
+        shutil.rmtree(path)
+        flush_directory(path.parent)
+    return {"deleted": str(path)}, 0
+
+
 def handle(args):
+    if args.command == "workspace" and args.action == "list":
+        with lock():
+            return [dict(name=p.name, overlay=branch(p.name).is_dir(), mounted=p.is_mount())
+                    for p in sorted(root().iterdir()) if not p.is_symlink() and p.is_dir()
+                    and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,95}", p.name)
+                    and not state_dir().resolve().is_relative_to(p)], 0
+    if args.action == "delete":
+        return delete(args)
     project = args.project
     path = slot(project)
     if args.action == "create":
@@ -253,13 +312,17 @@ def handle(args):
 
 
 def configure(commands):
-    groups = {"workspace": ["create", "mount", "unmount"],
-              "checkpoint": ["save", "list", "diff", "restore", "fork"]}
+    groups = {"workspace": ["create", "mount", "unmount", "list", "delete"],
+              "checkpoint": ["save", "list", "diff", "restore", "fork", "delete"]}
     for group, names in groups.items():
         actions = commands.add_parser(group).add_subparsers(dest="action", required=True)
         for action in names:
             cmd = actions.add_parser(action)
+            if group == "workspace" and action == "list":
+                continue
             cmd.add_argument("project")
+            if action == "delete":
+                cmd.add_argument("--confirm", action="store_true")
             if group == "checkpoint" and action != "list":
                 cmd.add_argument("label")
             if action == "restore":

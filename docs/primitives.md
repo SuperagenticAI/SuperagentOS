@@ -86,3 +86,28 @@ systems require explicit dependencies. Add `--receipt FILE` to track a local
 receipt's hash. This does not confer trust. On first use, legacy JSON notes
 are imported transactionally. Original files remain as backups. A forgotten
 note is no longer returned, but backups and database pages may retain bytes.
+
+## Reclaim storage
+
+Run maintenance from outside the target tree. Quiesce writers first.
+Workspace names refer to real top-level directories under the work root,
+including manually created ones. Review the list before permanent deletion.
+
+```sh
+saos workspace list
+saos workspace unmount research   # only for a mounted overlay
+saos workspace delete research --confirm
+saos checkpoint delete invoices baseline --confirm
+saos logs prune --older-than-days 14
+saos logs prune --older-than-days 14 --confirm
+```
+
+Workspace deletion leaves its checkpoints intact. A checkpoint stays
+protected while an overlay references it, even offline. Unmount nested
+filesystems first. Deleting a workspace needed by a suspended task prevents
+resume. An active supervisor, command or log reader using the same state
+directory blocks deletion. This lock cannot detect unrelated processes.
+Log pruning previews completed command directories by receipt age unless
+confirmed. It removes output, receipts and change lists together. Traces,
+notes, task records and saved task artifacts remain. A zero-day cutoff
+selects all completed commands.

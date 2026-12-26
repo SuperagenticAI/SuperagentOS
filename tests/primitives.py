@@ -35,6 +35,33 @@ class Case(unittest.TestCase):
 
 
 class Primitives(Case):
+    def test_maintenance_protects_references(self):
+        self.invoke("workspace","create","app")
+        self.invoke("checkpoint","save","app","base")
+        info = self.path/".saos"/"branch-test"
+        info.mkdir()
+        (info/"source.json").write_text(json.dumps(dict(project="app",label="base")))
+        self.assertIn("overlay",self.invoke("checkpoint","delete","app","base","--confirm",code=2)["error"])
+        (self.path/"linked").symlink_to(self.path/"app")
+        self.invoke("workspace","delete","linked","--confirm",code=2)
+        self.assertTrue((self.path/"app").exists())
+
+    def test_maintenance(self):
+        self.invoke("workspace", "create", "app")
+        self.assertEqual(self.invoke("workspace","list")[0]["name"], "app")
+        self.invoke("checkpoint","save","app","base")
+        self.invoke("workspace","delete","app",code=2)
+        self.invoke("workspace","delete","app","--confirm")
+        self.invoke("checkpoint","delete","app","base","--confirm")
+        self.assertEqual(self.invoke("checkpoint","list","app"), [])
+        run = self.invoke("exec","--","true")["run"]
+        args = ("logs","prune","--older-than-days","0")
+        self.assertEqual(self.invoke(*args)["runs"],[run])
+        self.invoke("output",run)
+        self.invoke(*args,"--confirm")
+        self.invoke("output",run,code=2)
+        self.assertIn("exec.end",self.call("trace","export",run))
+
     def test_capture(self):
         cmd = self.invoke("exec", "--inline", "4", "--track", "--", "bash", "-c",
                           "printf 'first\nsecond\nthird\n'; echo es >&2; touch file; exit 7", code=7)
