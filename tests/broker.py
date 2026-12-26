@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import signal
 import ssl
 import subprocess
 import sys
@@ -44,7 +45,8 @@ class Endpoint(BaseHTTPRequestHandler):
             else:
                 self.send_header("Content-Type","text/event-stream")
                 self.end_headers()
-                self.wfile.write(b'data: {"jsonrpc":"2.0","id":2,"result":{"structuredContent":{"sum":3}}}\n\n')
+                self.wfile.write(b'data: {"jsonrpc":"2.0","id":2,\r\n  \r\n'
+                                 b'data: "result":{"structuredContent":{"sum":3}}}\r\n\r\n')
             return
         if self.path in ("/events", "/leak"):
             self.server.stream = (json.loads(body), self.headers.get("anthropic-version"),
@@ -94,12 +96,37 @@ class Broker(unittest.TestCase):
                              credential="TEST_ROUTE_TOKEN", requests=2, tools={"sum":"read"})}
         with self.audit.open("a") as log:
             proxy = mcp_proxy.Proxy(routes,log,self.ca)
-            with transport.vm.wall_timeout(10):
+            with transport.vm.wall_timeout(10), patch.dict(os.environ, TEST_ROUTE_TOKEN="changed"):
                 code, data = proxy.call("demo", b'{"op":"call","name":"sum","arguments":{"a":3}}')
+                remaining = signal.getitimer(signal.ITIMER_REAL)[0]
+                self.assertTrue(0 < remaining <= 10)
             self.assertEqual(code,200)
             self.assertEqual(json.loads(data)["structuredContent"], {"sum":3})
         self.assertNotIn(self.token,self.audit.read_text())
         self.assertEqual(self.server.calls,[("/mcp","Bearer "+self.token)]*3)
+
+    def test_mcp_framing(self):
+        from email.message import Message
+        from unittest.mock import Mock
+        import mcp_proxy
+        cfg = dict(url="https://example.org/mcp", timeout=2)
+        with self.audit.open("a") as log, self.assertRaises(ValueError):
+            mcp_proxy.Proxy({"demo":dict(cfg, url=cfg["url"]+"\\bad", requests=1)}, log)
+        with patch.object(broker.http.client,"HTTPSConnection") as conn:
+            for headers in ([("Content-Type","text/plain")], [("Content-Encoding","gzip")],
+                            [("Content-Length","-1")], [("Content-Length","10")]*2,
+                            [("Transfer-Encoding","gzip")],
+                            [("Transfer-Encoding","chunked"), ("Content-Length","10")]):
+                reply = Mock(status=200, headers=Message(), length=0)
+                for key,value in headers:
+                    reply.headers[key] = value
+                if "Content-Type" not in reply.headers:
+                    reply.headers["Content-Type"] = "application/json"
+                reply.getheader.side_effect = reply.headers.get
+                reply.read.return_value = b'{"jsonrpc":"2.0","id":1,"result":{}}'
+                conn.return_value.getresponse.return_value = reply
+                with self.subTest(headers=headers), self.assertRaises(ValueError):
+                    mcp_proxy.Session(cfg, None, {}).rpc("initialize")
 
     def test_policy(self):
         with self.audit.open("w") as log:

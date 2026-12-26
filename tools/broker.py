@@ -30,6 +30,16 @@ MAX_OUTPUT = 4 * MAX_INPUT
 ROUTE = re.compile("[a-z][a-z0-9_-]{0,47}")
 
 
+def validate_framing(upstream):
+    headers_in = upstream.headers
+    transfers = headers_in.get_all("Transfer-Encoding", [])
+    lengths = headers_in.get_all("Content-Length", [])
+    if (len(lengths) > 1 or (lengths and not re.fullmatch("[0-9]{1,10}", lengths[0]))
+            or (transfers and (lengths or [t.lower() for t in transfers] != ["chunked"]))
+            or upstream.getheader("Content-Encoding", "identity").lower() != "identity"):
+        raise ValueError("invalid provider framing")
+
+
 def unique_fields(pairs):
     fields = dict(pairs)
     if len(fields) != len(pairs):
@@ -222,13 +232,7 @@ class Policy:
             conn.request(route["method"], target.path,
                          body=None if route["method"] == "GET" else payload, headers=headers)
             upstream = conn.getresponse()
-            headers_in = upstream.headers
-            transfers = headers_in.get_all("Transfer-Encoding", [])
-            lengths = headers_in.get_all("Content-Length", [])
-            if (len(lengths) > 1 or (lengths and not re.fullmatch("[0-9]{1,10}", lengths[0]))
-                    or (transfers and (lengths or [t.lower() for t in transfers] != ["chunked"]))
-                    or upstream.getheader("Content-Encoding", "identity").lower() != "identity"):
-                raise ValueError("invalid provider framing")
+            validate_framing(upstream)
             if emit is not None:
                 self.relay(upstream, emit)
                 response = b""

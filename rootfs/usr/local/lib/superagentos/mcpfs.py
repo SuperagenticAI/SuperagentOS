@@ -28,6 +28,8 @@ def request(connection, server, **fields):
     if len(data) > 1024**2:
         raise ValueError("MCP request too large")
     address = connection.get("socket")
+    if address == "":
+        raise ValueError("empty socket path")
     with socket.socket(socket.AF_UNIX if address else socket.AF_VSOCK, socket.SOCK_STREAM) as sock:
         sock.settimeout(315)
         sock.connect(address or (socket.VMADDR_CID_HOST, connection["port"]))
@@ -38,6 +40,8 @@ def request(connection, server, **fields):
                 response.begin()
                 if response.status != 200:
                     raise ValueError(f"MCP proxy returned {response.status}")
+                if response.getheader("Content-Encoding", "identity").lower() != "identity":
+                    raise ValueError("unsupported MCP encoding")
                 raw = response.read(LIMIT+1)
                 if len(raw) > LIMIT or response.length not in (0,None):
                     raise ValueError("invalid MCP response length")
@@ -83,7 +87,7 @@ def stage(root, connection, servers, lazy):
 
 
 def arguments(argv, schema):
-    if not argv or argv == ["-"]:
+    if argv == ["-"] or (not argv and not sys.stdin.isatty()):
         data = sys.stdin.buffer.read(1024**2+1)
         if len(data) > 1024**2:
             raise ValueError("input too large")
@@ -101,14 +105,16 @@ def arguments(argv, schema):
             value = next(items, None)
         if value is None:
             raise ValueError("missing flag value")
-        kind = schema.get("properties",{}).get(key,{}).get("type")
+        props = schema.get("properties")
+        prop = props.get(key) if isinstance(props, dict) else None
+        kind = prop.get("type") if isinstance(prop, dict) else None
         if kind == "string":
             result[key] = value
         else:
             try:
                 result[key] = json.loads(value)
             except ValueError:
-                if kind:
+                if kind and not (isinstance(kind, list) and "string" in kind):
                     raise
                 result[key] = value
     return result
@@ -136,6 +142,7 @@ def invoke(path, argv):
         return None, 1
     value = result.get("structuredContent", result.get("content"))
     if ("structuredContent" not in result and isinstance(value,list) and len(value) == 1
+            and isinstance(value[0], dict) and isinstance(value[0].get("text"), str)
             and set(value[0]) == {"type","text"} and value[0]["type"] == "text"):
         sys.stdout.write(value[0]["text"])
     else:
@@ -164,7 +171,9 @@ def handle(args):
         raise ValueError("unmount or clear /mcp first")
     if args.vsock_port is not None and not 1024 <= args.vsock_port <= 2**32-2:
         raise ValueError("invalid VSOCK port")
-    endpoint = {"socket":args.socket} if args.socket else {"port":args.vsock_port}
+    if args.socket == "":
+        raise ValueError("empty socket path")
+    endpoint = {"socket":os.path.abspath(args.socket)} if args.socket else {"port":args.vsock_port}
     subprocess.run(["mount","-t","tmpfs","-o","mode=0700,nosuid,nodev,size=24M,nr_inodes=8192",
                     "saos-mcpfs",ROOT], check=True)
     try:

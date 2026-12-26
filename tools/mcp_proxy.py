@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import signal
+import sqlite3
 import subprocess
 import time
 from urllib.parse import urlsplit
@@ -31,10 +32,22 @@ def rpc_result(packet, number):
     return packet["result"]
 
 
+@contextlib.contextmanager
+def upstream_deadline(seconds):
+    # Pause the handler's response timer while the server-specific limit applies.
+    previous = signal.setitimer(signal.ITIMER_REAL, 0)
+    try:
+        with broker.vm.wall_timeout(seconds):
+            yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, *previous)
+
+
 class Session:
     """One bounded upstream session per operation. Never replay a failed call."""
 
-    def __init__(self, config, context):
+    def __init__(self, config, context, credentials):
+        self.credentials = credentials
         self.config = config
         self.context = context
         self.headers = {"Content-Type": "application/json",
@@ -45,13 +58,12 @@ class Session:
     @contextlib.contextmanager
     def connect(self):
         cfg = self.config
-        env = {k: os.environ[k] for k in cfg.get("env", [])}
         if "command" in cfg:
             self.proc = subprocess.Popen(cfg["command"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          stderr=subprocess.DEVNULL, start_new_session=True,
-                                         env={"PATH": os.defpath, **env})
+                                         env={"PATH": os.defpath, **self.credentials})
         elif "credential" in cfg:
-            self.headers["Authorization"] = "Bearer " + os.environ[cfg["credential"]]
+            self.headers["Authorization"] = "Bearer " + self.credentials[cfg["credential"]]
         try:
             hello = self.rpc("initialize", protocolVersion=VERSIONS[0], capabilities={},
                              clientInfo={"name":"SuperagentOS","version":"0.5.0"})
@@ -62,11 +74,10 @@ class Session:
             yield self
         finally:
             if self.proc:
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(self.proc.pid, signal.SIGKILL)
-                self.proc.wait(timeout=2)
-                self.proc.stdout.close()
-                self.proc.stdin.close()
+                with self.proc.stdout, self.proc.stdin:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(self.proc.pid, signal.SIGKILL)
+                    self.proc.wait(timeout=2)
             elif "Mcp-Session-Id" in self.headers:
                 with contextlib.suppress(OSError, http.client.HTTPException):
                     with contextlib.closing(self.connection(2)) as conn:
@@ -100,6 +111,7 @@ class Session:
         with contextlib.closing(self.connection(self.config["timeout"])) as conn:
             conn.request("POST", self.target.path, body=data, headers=self.headers)
             response = conn.getresponse()
+            broker.validate_framing(response)
             if notify and response.status in (200, 202, 204):
                 return
             if response.status != 200:
@@ -109,7 +121,10 @@ class Session:
                 if not re.fullmatch(r"[!-~]{1,512}", sid):
                     raise ValueError()
                 self.headers["Mcp-Session-Id"] = sid
-            if response.headers.get_content_type() == "text/event-stream":
+            if len(response.headers.get_all("Content-Type", [])) != 1:
+                raise ValueError()
+            media = response.headers.get_content_type()
+            if media == "text/event-stream":
                 lines, remaining = [], LIMIT
                 while remaining:
                     line = response.readline(remaining+1)
@@ -117,12 +132,14 @@ class Session:
                     if not line or remaining < 0:
                         break
                     if line.startswith(b"data:"):
-                        lines.append(line[5:].strip())
-                    elif not line.strip() and lines:
+                        lines.append(line[5:].removeprefix(b" ").removesuffix(b"\n").removesuffix(b"\r"))
+                    elif line in (b"\n", b"\r\n") and lines:
                         result = rpc_result(broker.parse(b"\n".join(lines)), self.number)
                         if result is not None:
                             return result
                         lines.clear()
+                raise ValueError()
+            if media != "application/json":
                 raise ValueError()
             raw = response.read(LIMIT+1)
             if len(raw) > LIMIT or response.length not in (0, None):
@@ -155,6 +172,7 @@ class Proxy(broker.Policy):
     def __init__(self, config, log, ca=None):
         super().__init__({}, log, ca)
         self.servers = config
+        self.credentials = {}
         for name, cfg in config.items():
             if not broker.ROUTE.fullmatch(name) or not isinstance(cfg, dict):
                 raise ValueError("invalid server")
@@ -170,17 +188,19 @@ class Proxy(broker.Policy):
                 url = urlsplit(cfg["url"])
                 if (url.scheme != "https" or not url.hostname or url.username is not None
                         or url.port == 0 or url.query or url.fragment or not url.path.startswith("/")
-                        or url.path.startswith("//")):
+                        or url.path.startswith("//") or "\\" in url.path):
                     raise ValueError("invalid MCP URL")
                 env = [cfg["credential"]] if "credential" in cfg else []
                 options.update(("url","credential"))
             if not cfg.keys() <= options or type(cfg.get("write", False)) is not bool:
                 raise ValueError("invalid server policy")
+            self.credentials[name] = {}
             for key in env:
                 secret = os.environ[key]
                 if not re.fullmatch("[!-~]{8,8192}", secret):
                     raise ValueError("invalid credential")
-                self.secrets.append(secret.encode())
+                self.credentials[name][key] = secret
+                self.secrets.extend({secret.encode(), json.dumps(secret)[1:-1].encode()})
             for key, default, maximum in (("timeout",30,300),("per_minute",60,100000),
                                            ("requests",None,100000)):
                 n = cfg.setdefault(key, default)
@@ -206,7 +226,12 @@ class Proxy(broker.Policy):
         os.fsync(self.log.fileno())
 
     def call(self, name, payload, emit=None):
-        self.operation = None
+        try:
+            return self._call(name, payload, emit)
+        finally:
+            self.operation = None
+
+    def _call(self, name, payload, emit):
         try:
             req = broker.parse(payload)
             if name not in self.servers or emit is not None:
@@ -226,14 +251,18 @@ class Proxy(broker.Policy):
         except (ValueError, TypeError, RecursionError, KeyError):
             self.audit(name if name in self.servers else None,"denied")
             return 403, b"{}"
-        denied = self.reserve("mcp:"+name, self.routes[name])
+        try:
+            denied = self.reserve("mcp:"+name, self.routes[name])
+        except sqlite3.Error:
+            self.audit(name, "ledger-unavailable")
+            return 503, b"{}"
         if denied:
             self.audit(name, denied)
             return 429, b"{}"
         self.audit(name, "sent")
         try:
-            signal.setitimer(signal.ITIMER_REAL, cfg["timeout"])
-            with Session(cfg, self.context).connect() as session:
+            upstream = Session(cfg, self.context, self.credentials[name])
+            with upstream_deadline(cfg["timeout"]), upstream.connect() as session:
                 if op == "catalog":
                     result = dict(tools=session.catalog(allowed), resources=list(cfg["resources"]),
                                   skills=list(cfg["skills"]))

@@ -56,7 +56,10 @@ is written verbatim. Use `--pretty` for indented structured results.
 ## Host policy
 
 Each top-level name selects one trusted MCP server. Use an absolute stdio
-command array and explicitly list environment names to forward. Alternatively
+command array. Use `env` only for secret credential names. The proxy snapshots
+their values at startup and blocks replies containing those values, including
+JSON-escaped forms. Restart the proxy after rotating credentials. Omit ordinary
+settings like `HOME` and `TZ` from `env`. Alternatively
 replace `command` and `env` with `"url":"https://provider.example/mcp"` and
 optionally `"credential":"MCP_TOKEN"` for host-provided bearer authentication.
 Only approved names and resource URI mappings are usable. Write tools also

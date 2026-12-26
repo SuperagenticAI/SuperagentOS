@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 import secrets
+import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -15,6 +17,22 @@ from unittest.mock import patch
 
 sys.path.insert(0,str(Path("rootfs/usr/local/lib/superagentos").resolve()))
 import mcpfs
+
+
+class GuestArguments(unittest.TestCase):
+    def test_arguments(self):
+        with patch.object(sys, "stdin") as stdin:
+            stdin.isatty.return_value = True
+            self.assertEqual(mcpfs.arguments([], {}), {})
+            stdin.buffer.read.assert_not_called()
+            stdin.buffer.read.return_value = b'{"x":2}'
+            self.assertEqual(mcpfs.arguments(["-"], {}), {"x":2})
+            stdin.isatty.return_value = False
+            self.assertEqual(mcpfs.arguments([], {}), {"x":2})
+        for props in (None, True, {"x":False}, {"x":{"type":["string","null"]}}):
+            self.assertEqual(mcpfs.arguments(["--x=abc"], {"properties":props}), {"x":"abc"})
+        with self.assertRaisesRegex(ValueError, "empty socket"):
+            mcpfs.request({"socket":""}, "demo", op="catalog")
 
 
 class Projection(unittest.TestCase):
@@ -44,6 +62,30 @@ class Projection(unittest.TestCase):
                 proc.terminate()
                 proc.wait(timeout=10)
 
+    def test_failures(self):
+        sys.path.insert(0, str(Path("tools").resolve()))
+        import mcp_proxy
+        secret = 'quote"and\\slash'
+        with self.audit.open("w") as log:
+            with patch.dict(os.environ, FIXTURE_SECRET=secret):
+                proxy = mcp_proxy.Proxy(json.loads(self.policy.read_text()), log)
+            payload = json.dumps(dict(op="call", name="double",
+                                      arguments=dict(n=1, label=secret))).encode()
+            with patch.dict(os.environ, FIXTURE_SECRET="changed-value"):
+                self.assertEqual(proxy.call("demo", payload), (502,b"{}"))
+                self.assertEqual(proxy.call("demo", b'{"op":"catalog"}')[0], 200)
+            slow = {"command":[sys.executable, "-c", "import time; time.sleep(10)"],
+                    "timeout":1, "requests":1}
+            stalled = mcp_proxy.Proxy({"slow":slow}, log)
+            self.assertEqual(stalled.call("slow", b'{"op":"catalog"}')[0], 502)
+            self.assertEqual(signal.getitimer(signal.ITIMER_REAL), (0,0))
+            with patch.object(proxy, "reserve", side_effect=sqlite3.OperationalError()):
+                self.assertEqual(proxy.call("demo", payload)[0], 503)
+            proxy.audit(None, "invalid-request")
+        events = [json.loads(line) for line in self.audit.read_text().splitlines()]
+        self.assertEqual(events[-2]["outcome"], "ledger-unavailable")
+        self.assertIsNone(events[-1]["operation"])
+
     def test_projection(self):
         tree = self.root/"view"
         with self.proxy() as conn, patch.object(mcpfs,"ROOT",tree):
@@ -59,6 +101,13 @@ class Projection(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 mcpfs.invoke(tool,["--n=21","--label","001"])
             self.assertEqual(json.loads(out.getvalue()),{"answer":42,"label":"001"})
+            for block in (None, {"type":"text","text":42}):
+                out = io.StringIO()
+                with patch.object(mcpfs, "request", return_value={"content":[block]}), contextlib.redirect_stdout(out):
+                    mcpfs.invoke(tool, ["{}"])
+                self.assertEqual(json.loads(out.getvalue()), [block])
+            with patch.object(mcpfs, "request", return_value={"isError":True}), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(mcpfs.invoke(tool, ["{}"])[1], 1)
             for name in ["hidden","remove"]:
                 with self.assertRaisesRegex(ValueError,"403"):
                     mcpfs.request(conn,"demo",op="call",name=name,arguments={})
