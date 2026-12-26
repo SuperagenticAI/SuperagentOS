@@ -27,8 +27,9 @@ terminal session across SSH disconnects. Reboots end tmux sessions.
 
 Run **`saos setup`** on an installed machine. All five clients start unchecked.
 Enter numbers like `1 3`, choose `none` for a project or utilities only, or
-press Enter to skip. Review the download sizes, sources, access settings and
-project path. Type `back` to edit, `apply` to proceed or Enter to cancel.
+press Enter to skip setup at the first prompt. Review the download sizes,
+sources, access settings and project path. At the review prompt, **press Enter
+to apply** the plan. Type `back` to edit your choices or `cancel` to exit.
 Setup can be run again. It never signs in automatically.
 
 ![Terminal capture of the 0.6 client selection prompt](brand/setup-terminal.png)
@@ -43,7 +44,7 @@ Discovering a name does not add it to the install list.
 
 ### Follow an installation
 
-After `apply`, setup shows the current tool and an elapsed clock for each
+Once you confirm, setup shows the current tool and an elapsed clock for each
 stage. Downloads show transferred MiB and the current file. Python installs
 show how many wheels have written their records. Verification counts files
 as it hashes them. Sample updates from a SuperQode installation follow.

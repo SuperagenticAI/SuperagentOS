@@ -74,11 +74,24 @@ class Onboarding(Case):
         retry = self.terminal("none\n\n\n../typo\n\nskip\n")
         self.assertIn("Check your selection", retry)
         self.assertIn("Setup skipped", retry)
-        output = self.terminal("? codex\n1,3\n\n\nfirst\n\n\nback\n\n\n\n\n\n\n\n")
+        output = self.terminal("? codex\n1,3\n\n\nfirst\n\n\nback\n\n\n\n\n\n\ncancel\n")
         self.assertIn("codex-acp", output)
         self.assertIn("[x] OpenAI Codex", output)
         self.assertIn("[x] Antigravity CLI", output)
-        self.assertIn("Setup skipped", output)
+        self.assertIn("Setup cancelled", output)
+        self.assertNotIn("Applying setup", output)
+        self.assertFalse(self.state.exists() or self.bin.exists() or list(self.work.iterdir()))
+
+    @operator
+    def test_review_typo_and_eof(self):
+        review = "none\n\n\ndemo\n\n"
+        output = self.terminal(review + "cancle\ncancel\n")
+        self.assertEqual(output.count("Press Enter to apply"), 2)
+        self.assertIn("Setup cancelled", output)
+        self.assertNotIn("Applying setup", output)
+        output = self.terminal(review + "\x04")
+        self.assertIn("Press Enter to apply", output)
+        self.assertNotIn("Applying setup", output)
         self.assertFalse(self.state.exists() or self.bin.exists() or list(self.work.iterdir()))
 
     @operator
@@ -93,7 +106,8 @@ class Onboarding(Case):
         self.assertEqual(self.invoke("workspace", "status", "new"), one)
         self.assertTrue(self.invoke("ready", "--space", "new")["ready"])
         self.assertEqual(self.invoke("space", "list"), self.invoke("workspace", "list"))
-        output = self.terminal("none\n\n\nsecond\n\napply\n")
+        output = self.terminal("none\n\n\nsecond\n\n\n")
+        self.assertTrue((self.work / "second").is_dir())
         for message in ("Applying setup", "Creating Agent Space", "Agent Space ready",
                         "Setup complete in", "saos space status second"):
             self.assertIn(message, output)

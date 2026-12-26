@@ -229,11 +229,15 @@ def wizard(args):
         if plan["space"]:
             space = plan["space"]
             print(f"  Agent Space  {space['action']} {space['path']}", space["repository"] or "")
-        answer = input("Type apply to proceed, back to edit, or Enter to cancel > ").strip()
+        while True:
+            answer = input("Press Enter to apply, type 'back' to edit or 'cancel' to exit > ").strip().lower()
+            if answer in ("", "apply", "back", "cancel"):
+                break
+            print("  Unknown choice. The plan is unchanged.")
         if answer == "back":
             continue
-        if answer != "apply":
-            return {"skipped": True}
+        if answer == "cancel":
+            return {"cancelled": True}
         try:
             with Progress() as progress:
                 progress.line("Applying setup")
@@ -267,6 +271,8 @@ def handle(args):
             result = wizard(args)
             if result.get("skipped"):
                 print("  Setup skipped. Run saos setup any time.")
+            elif result.get("cancelled"):
+                print("  Setup cancelled. Run saos setup any time.")
             return None, 0
         except EOFError:
             return None, 0
