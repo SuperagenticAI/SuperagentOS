@@ -36,14 +36,10 @@ fi
 
 if [[ ! -s $key ]]; then
     echo 'Waiting for removable SAOS_SEED media containing agent.pub.'
-    for _ in {1..60}; do
-        udevadm settle --timeout=10
-        mapfile -t seeds < <(lsblk -nrpo PATH,LABEL | awk '$2=="SAOS_SEED" {print $1}')
-        if ((${#seeds[@]})); then break; fi
-        sleep 1
-    done
-    [[ ${#seeds[@]} == 1 ]] || { echo 'Missing or ambiguous SAOS_SEED.' >&2; exit 1; }
-    seed=${seeds[0]}
+    # shellcheck source=rootfs/usr/local/lib/superagentos/seed.sh
+    source /usr/local/lib/superagentos/seed.sh
+    seed=$(find_seed)
+    echo 'Found one SAOS_SEED. Checking removable media.'
     [[ -b $seed && $(lsblk -dnro RM "$seed") == 1 ]] || {
         echo 'Refusing a non-removable seed.' >&2; exit 1
     }
@@ -65,6 +61,7 @@ if [[ ! -s $key ]]; then
     chmod 0644 "$key.new"
     mv "$key.new" "$key"
     sync -f "$key"
+    echo "Operator key enrolled."
 fi
 if [[ ! -s $host ]]; then
     ssh-keygen -q -t ed25519 -N '' -f "$host"

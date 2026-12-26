@@ -16,6 +16,13 @@ import time
 import vm
 
 
+def unique_fields(pairs):
+    obj = dict(pairs)
+    if len(pairs) != len(obj):
+        raise ValueError("duplicate JSON field")
+    return obj
+
+
 def validate(suite):
     if set(suite) != {"adapter", "checks"} or suite["adapter"] != "http":
         raise ValueError("unsupported suite")
@@ -34,11 +41,15 @@ def validate(suite):
                 case.get("method", "GET") not in ("GET", "POST", "PUT", "DELETE", "PATCH") or
                 not re.fullmatch(r"/(?!/)[!-~]{0,2047}", case["path"]) or
                 type(case["status"]) is not int or not 100 <= case["status"] < 600 or
+                type(case.get("max_ms", 30000)) is not int or
                 not 0 < case.get("max_ms", 30000) <= 30000 or
-                len(json.dumps(case).encode()) > 65536):
+                ("text" in case and not isinstance(case["text"], str)) or
+                len(json.dumps(case, allow_nan=False).encode()) > 65536):
             raise ValueError("invalid HTTP case")
         if "dom" in case and (not isinstance(case["dom"], dict) or
-                              set(case["dom"]) != {"selector", "text"}):
+                              set(case["dom"]) != {"selector", "text"} or
+                              not all(isinstance(s, str) for s in case["dom"].values()) or
+                              not case["dom"]["selector"]):
             raise ValueError("invalid browser case")
     if not any("path" in case for case in checks):
         raise ValueError("need an observable assertion")
@@ -73,8 +84,9 @@ def forward(guest):
                             cwd=guest.work, env=guest.env, stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
-        if proc.stdout.readline(16) != b"READY\n":
-            raise RuntimeError("forwarding unavailable")
+        with vm.wall_timeout(30):
+            if proc.stdout.readline(16) != b"READY\n":
+                raise RuntimeError("forwarding unavailable")
         yield address
     finally:
         proc.terminate()
@@ -115,18 +127,29 @@ def check(address, case):
     result = dict(passed=False)
     try:
         body = json.dumps(case["body"]).encode() if "body" in case else None
-        with contextlib.closing(Endpoint(address)) as conn:
+        # Bound the entire request, including replies that trickle in slowly.
+        limit = case.get("max_ms", 30000) / 1000
+        with vm.wall_timeout(limit), contextlib.closing(Endpoint(address)) as conn:
             conn.request(case.get("method", "GET"), case["path"], body,
                          {"Content-Type": "application/json"})
             response = conn.getresponse()
+            lengths = response.headers.get_all("Content-Length", [])
+            encodings = response.headers.get_all("Transfer-Encoding", [])
+            if (len(lengths) > 1 or (lengths and encodings) or
+                    (encodings and [v.lower() for v in encodings] != ["chunked"]) or
+                    (lengths and not re.fullmatch(r"[0-9]{1,10}", lengths[0]))):
+                return result
             payload = response.read(65537)
+            if response.length not in (0, None):
+                return result
             ms = round(1000 * (time.monotonic() - start))
         result.update(status=response.status, elapsed_ms=ms,
                       body_sha256=hashlib.sha256(payload).hexdigest())
         if len(payload) > 65536 or response.status != case["status"] or ms > case.get("max_ms", 30000):
             return result
         if "json" in case:
-            actual = json.dumps(json.loads(payload), sort_keys=True, allow_nan=False)
+            value = json.loads(payload, object_pairs_hook=unique_fields)
+            actual = json.dumps(value, sort_keys=True, allow_nan=False)
             result["passed"] = actual == json.dumps(case["json"], sort_keys=True, allow_nan=False)
         elif "dom" in case:
             result["passed"] = dom_matches(payload, case["dom"])

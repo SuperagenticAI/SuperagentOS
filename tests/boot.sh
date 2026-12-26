@@ -53,9 +53,15 @@ start() {
         # KVM permissions may disappear even after a successful probe.
         accel=(-accel kvm -accel tcg -cpu max)
     fi
+    # Keep two guest CPUs but serialize software translation of the ARM
+    # live kernel. Exercise the same setting as the live QA guests.
+    if [[ $arch == arm64 && $1 == live* ]]; then
+        accel=("${accel[@]/%tcg/tcg,thread=single}")
+    fi
     if [[ -n ${QEMU_DATA:-} ]]; then accel+=(-L "$QEMU_DATA"); fi
     phase=$1
     shift
+    : > "$logs/$phase.log"
     echo "Booting $arch $phase with ${accel[*]}"
     "$emulator" -machine "$machine" "${accel[@]}" -m 3072 -smp 2 -device virtio-rng-pci \
         -display none -vga none -monitor none -serial "file:$logs/$phase.log" \
@@ -69,13 +75,22 @@ start() {
 guest() {
     ssh -F /dev/null -i "$state/id" -p "$port" -o BatchMode=yes -o IdentitiesOnly=yes \
         -o ConnectTimeout=12 -o ServerAliveInterval=30 -o ServerAliveCountMax=6 \
-        -o UserKnownHostsFile="$state/$phase.known" -o StrictHostKeyChecking=accept-new \
+        -o UserKnownHostsFile="$state/$phase.known" -o StrictHostKeyChecking=yes \
+        -o GlobalKnownHostsFile=/dev/null -o HostKeyAlias=saos-instance -o IdentityAgent=none \
         agent@127.0.0.1 "$@"
 }
 ready() {
-    local until_time=$((SECONDS + ${BOOT_TIMEOUT:-600})) id
+    local until_time=$((SECONDS + ${BOOT_TIMEOUT:-600})) id key
     while ((SECONDS < until_time)); do
         kill -0 "$pid" || return 1
+        if [[ ! -s $state/$phase.known ]]; then
+            # Pin the key from this QEMU process before the first SSH request.
+            # Reboot reuses the installed identity and cannot change this pin.
+            key=$(tr -d '\r' < "$logs/$phase.log" | sed -nE 's/^SAOS_HOST_KEY (ssh-ed25519 [A-Za-z0-9+/]{68})$/\1/p')
+            if [[ -z $key ]]; then sleep 2; continue; fi
+            [[ $key != *$'\n'* ]]
+            echo "saos-instance $key" > "$state/$phase.known"
+        fi
         if id=$(guest 'cat /proc/sys/kernel/random/boot_id' </dev/null 2>"$logs/ssh.log") &&
             [[ $id =~ ^[0-9a-f-]{36}$ && $id != "${1:-}" ]]; then
             boot_id=$id
@@ -95,13 +110,27 @@ poweroff() {
     done
     return 1
 }
-start live -no-reboot -device virtio-scsi-pci,id=scsi \
-    -drive if=none,id=live,format=raw,media=cdrom,readonly=on,file="$iso" \
-    -device scsi-cd,drive=live,bus=scsi.0,bootindex=1 \
-    -drive if=none,id=seed,format=raw,media=cdrom,readonly=on,file="$state/seed.iso" \
-    -device scsi-cd,drive=seed,bus=scsi.0
-ready
-live_id=$boot_id
+live_boot() {
+    start "$1" -no-reboot -device virtio-scsi-pci,id=scsi \
+        -drive if=none,id=live,format=raw,media=cdrom,readonly=on,file="$iso" \
+        -device scsi-cd,drive=live,bus=scsi.0,bootindex=1 \
+        -drive if=none,id=seed,format=raw,media=cdrom,readonly=on,file="$state/seed.iso" \
+        -device scsi-cd,drive=seed,bus=scsi.0
+    ready
+    live_id=$boot_id
+}
+if [[ ${REPEAT_LIVE:-0} == 1 ]]; then
+    live_boot live-first
+    guest "grep -qw boot=live /proc/cmdline && sudo -n true"
+    first_live_id=$live_id
+    poweroff
+fi
+live_boot live
+if [[ ${REPEAT_LIVE:-0} == 1 ]]; then
+    [[ $first_live_id != "$live_id" ]]
+    [[ $(<"$state/live-first.known") != "$(<"$state/live.known")" ]]
+    echo 'PASS two consecutive installer boots with independent SSH identities'
+fi
 guest 'bash -seuo pipefail' <<'LIVE'
 saos info | jq -e '.live and .passwordless_root'
 saos disks | jq -e 'any(.blockdevices[]; .path == "/dev/vda" and .serial == "SAOS-TEST")'
@@ -168,12 +197,17 @@ jq -e '.result == "5050" and .status == "completed"' run.json
 saos memory put sum --tag invoice --source result < run.json
 cat /proc/sys/kernel/random/boot_id > resume.boot
 rc=0
-saos task run test --jobs 1 --worker ./resume.py > resume.json || rc=$?
+saos workspace create resumable
+cp resume.boot resumable/
+saos task run test --workspace resumable --overlay --jobs 1 --worker ./resume.py > resume.json || rc=$?
 test "$rc" = 1
 jq -e '.status == "failed"' resume.json
 saos-probe mcp -- saos mcp serve | jq -e '.tools | length == 4'
 TASK
 guest "cat > /work/protocols.py && python3 /work/protocols.py -v" < tests/protocols.py
+tar -C tests -cf - primitives.py interfaces.py |
+    guest 'mkdir -p /work/installed-checks && cd /work/installed-checks && tar xf - && SAOS_CLI=/usr/local/bin/saos python3 interfaces.py -v'
+echo 'PASS installed MCP, HTTP, local A2A and large-file context'
 if [[ -n ${CODEX_ARCHIVE:-} ]]; then
     guest "cat > /work/agent.py" < tests/agent.py
     guest "bash -seuo pipefail -- $url $arch" < tests/codex.sh
@@ -186,7 +220,7 @@ saos info | jq -e '.live == false and .passwordless_root'
 cmp /work/machine /etc/machine-id
 cd /work
 saos task resume "$(jq -r .run resume.json)" | jq -e '.result == "saved resumed"'
-echo "PASS resumable task crossed a real VM reboot"
+echo "PASS resumable task crossed a real VM reboot with OverlayFS branches"
 action=$(jq -r .run execution.json)
 saos output "$action" | jq -e '.data == "execution-test\n"'
 saos trace export "$action" | jq -se '.[-1].event == "exec.end"'

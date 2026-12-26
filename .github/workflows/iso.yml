@@ -45,7 +45,7 @@ jobs:
           fi
       - name: Offline checks
         run: |
-          shellcheck build/*.sh tests/*.sh rootfs/usr/local/lib/superagentos/enroll
+          shellcheck -x build/*.sh tests/*.sh rootfs/usr/local/lib/superagentos/{enroll,seed.sh}
           make check
       - name: Build signed-archive Debian base and installer
         run: |
@@ -72,7 +72,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          CODEX_ARCHIVE="$RUNNER_TEMP/codex.tgz" make smoke 2>&1 | tee out/boot-test.log
+          REPEAT_LIVE=1 CODEX_ARCHIVE="$RUNNER_TEMP/codex.tgz" make smoke 2>&1 | tee out/boot-test.log
       - name: Check the external QA controller with public fixtures only
         shell: bash
         run: |

@@ -6,14 +6,18 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
 
+store = Path("value")
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(Path("value").read_bytes() if self.path == "/value" else b"ready")
+        self.wfile.write((store.read_bytes() if store.is_file() else b"{}")
+                         if self.path == "/value" else b"ready")
 
     def do_POST(self):
-        Path("value").write_bytes(self.rfile.read(int(self.headers["Content-Length"])))
+        store.write_bytes(self.rfile.read(int(self.headers["Content-Length"])))
         self.send_response(201)
         self.end_headers()
         self.wfile.write(b"saved")

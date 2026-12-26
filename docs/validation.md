@@ -59,10 +59,13 @@ external inference, generated code execution or API cost.
 
 ## What the VM test checks
 
-1. Check both SHA-256 entries. Start QEMU with UEFI firmware, temporary writable
+1. Check the SHA-256 manifest. Start QEMU with UEFI firmware, temporary writable
    variables, a uniquely generated operator key, read-only OS and seed media,
    and a new sparse disk with serial `SAOS-TEST`. SSH is forwarded on loopback.
-2. Wait for authenticated SSH. Check the live boot flag, sudo, disk identity
+2. Pin the Ed25519 host key from the private serial console and require
+   authenticated SSH. CI uses `REPEAT_LIVE=1` to boot the installer twice.
+   Both boots must succeed with distinct boot IDs and SSH identities, without
+   a fallback retry. Check the live boot flag, sudo, disk identity
    and inspection mode. Reject a mismatched confirmation. Install to the
    virtual disk, then verify a second attempt is refused.
 3. Power off. Start a fresh QEMU process with just the installed disk and firmware.
@@ -85,6 +88,23 @@ Secure Boot or physical installation. For a failed run, inspect
 `out/test-<arch>/live.log`, `installed.log`, `ssh.log` and `http.log`. The
 test never uploads an operator key, installed disk or seed.
 
+## ARM64 live boot reliability
+
+Two early ARM64 CI jobs stopped producing serial output during enrollment.
+They showed a DHCP address and a login prompt but no host key. The logs did
+not establish the underlying cause. The installer now retries a busy udev
+queue or failed inventory within one bounded discovery window. A partial
+inventory cannot authorize a key. The one-time marker on a QCOW2 instance is
+consumed before this window opens. A failed attempt never enables a second
+boot to enroll.
+
+`make check` simulates delayed, partial, missing and duplicate media without
+accessing any block device. The ARM64 live tests use single-threaded TCG
+translation with two guest CPUs on software emulation. The installed VM tests
+still exercise the default TCG settings. To reproduce the gate, use
+`ARCH=arm64 REPEAT_LIVE=1 make smoke` and check both `live-first.log` and
+`live.log`. A successful sample cannot rule out a rare stall.
+
 ## Controller integration test
 
 Run `make qa-smoke` after building an image. Two additional diskless VMs
@@ -100,12 +120,17 @@ Both fixtures are public. This test uses no production suite or CI credentials.
 The VM smoke test copies only the [external example](invoicing.md) to the
 builder, retrieves the resulting single executable, checks the transfer hash
 and runs a paired output and restore probe. The ISO smoke test resumes a
-partially completed task after a real reboot. Repeating its finished child
-would fail. The controller verifies the submitted executable on a separate
+partially completed task after a real reboot. The pending child must remount
+its OverlayFS branch and recover its own marker. Repeating the finished child
+would fail. The installed system also runs MCP, local HTTP, A2A and large-file
+reads through the same interface tests used on the host. The controller verifies the submitted executable on a separate
 disposable overlay. It signs the evidence using a disposable key and checks
 that signature before uploading the example separately from the media.
 Run `make service-smoke` to exercise a small standalone public fixture,
 or set `INVOICE_CANDIDATE` to the builder's file to run the invoicing suite.
+Both modes also test a deliberately faulty service in another disposable VM.
+It recovers from a crash and returns HTTP 200 after reboot but loses its
+saved value. The gate must reject the resulting signed failure.
 
 ## Optional client checks
 

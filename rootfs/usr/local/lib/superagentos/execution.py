@@ -2,6 +2,7 @@
 """Bounded direct execution, local logs and page reads."""
 
 import argparse
+import itertools
 import json
 import os
 import selectors
@@ -121,9 +122,8 @@ def output(args):
         log.seek(args.offset)
         if args.lines or args.grep is not None:
             needle = (args.grep or "").encode()
-            for number, line in enumerate(log, start=1):
-                if number > end:
-                    break
+            # Stop at the requested line without consuming the next page.
+            for number, line in enumerate(itertools.islice(log, min(end, sys.maxsize)), start=1):
                 if number >= start and needle in line:
                     consumed = min(len(line), args.limit - len(buf))
                     buf.extend(line[:consumed])

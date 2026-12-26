@@ -34,11 +34,11 @@ test ! -s "$tmp/machine-id"
 unsquashfs -lln -max-depth 1 "$fs" > "$tmp/root-mode"
 grep -Eq '^drwxr-xr-x[[:space:]]+0/0[[:space:]].* squashfs-root$' "$tmp/root-mode"
 unsquashfs -ls "$fs" > "$tmp/list"
-if grep -E '/(authorized_keys|ssh_host_.*_key|random-seed)$' "$tmp/list"; then
+if grep -E '/(authorized_keys2?|ssh_host_.*_key([.]pub)?|random-seed)$' "$tmp/list"; then
     echo "Found embedded machine identity" >&2
     exit 1
 fi
-for program in bin/saos bin/saos-probe sbin/sa-install lib/superagentos/{enroll,memory.py,tasks.py,execution.py,state.py,workspaces.py,request.py,interfaces.py}; do
+for program in bin/saos bin/saos-probe sbin/sa-install lib/superagentos/{enroll,seed.sh,memory.py,tasks.py,execution.py,state.py,workspaces.py,request.py,interfaces.py}; do
     unsquashfs -cat "$fs" "usr/local/$program" | cmp "rootfs/usr/local/$program" -
 done
 echo "PASS $name: EFI, filesystem, manifest, identity and guest programs"

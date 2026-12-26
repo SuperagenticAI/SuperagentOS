@@ -183,8 +183,11 @@ across requests. The VM and its disk are destroyed afterward.
 ]}
 ```
 
-The controller compares exact text or JSON, checks elapsed time when
-requested, and stops at the first failed case. A crash requires a replacement
+The controller compares exact text or JSON and stops at the first failed
+case. It rejects duplicate JSON fields and truncated or ambiguous responses.
+`max_ms` is a positive integer. It bounds the complete HTTP exchange up to
+30 seconds. An idle socket can time out sooner. The controller also bounds
+forwarding startup and refuses incomplete runs. A crash requires a replacement
 process. A reboot requires a different Linux boot ID, the original SSH host
 key and a successful service start. Include a subsequent request to establish
 what survived. Test with `make service-smoke`.
@@ -220,7 +223,10 @@ python3 -I tools/evidence.py "private/evidence/$id.intoto.json" \
 ```
 
 Use trusted expected hashes at the release gate. Require both commands to
-succeed and match the fresh receipt. Completed checks produce an in-toto
+succeed and match the fresh receipt. The verifier requires `--receipt` and
+the signed count of expected checks. Results must cover every check in order.
+Use the matching verifier from the original commit for older demonstration
+statements without that count. Completed checks produce an in-toto
 Statement v1 with a SuperagentOS predicate. A detached OpenSSH signature
 covers the exact statement bytes under the `superagentos.qa.v1` namespace.
 This is a signed statement with a custom predicate, without a DSSE envelope.

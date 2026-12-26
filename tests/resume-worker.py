@@ -15,8 +15,11 @@ elif req["goal"] == "once":
     Path("once").touch(exist_ok=False)
     reply = {"result": "saved"}
 else:
+    assert not Path("once").exists()
     current = Path("/proc/sys/kernel/random/boot_id").read_text()
     if current == Path("resume.boot").read_text():
+        Path("before-reboot").touch(exist_ok=False)
         sys.exit(1)
+    assert Path("before-reboot").is_file()
     reply = {"result": "resumed"}
 print(json.dumps(reply))

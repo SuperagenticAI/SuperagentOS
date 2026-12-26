@@ -50,6 +50,13 @@ class Primitives(Case):
         self.assertNotIn("second", events)
         self.invoke("output", "../../foo", code=2)
 
+    def test_line_page_resume(self):
+        run = self.invoke("exec", "--", "printf", "first\nsecond\nthird\n")["run"]
+        page = self.invoke("output", run, "--lines", "1:1")
+        self.assertEqual(page["next_offset"], 6)
+        tail = self.invoke("output", run, "--offset", str(page["next_offset"]))
+        self.assertEqual(page["data"] + tail["data"], "first\nsecond\nthird\n")
+
     def test_output_caps(self):
         cmd = self.invoke("exec", "--log-limit", "51", "--", "python3", "-c", "print('a'*300000)")
         self.assertTrue(cmd["log_truncated"]["stdout"])

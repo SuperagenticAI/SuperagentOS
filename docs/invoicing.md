@@ -40,11 +40,12 @@ durable retrieval. See [verification](verification.md) for the private flow.
 CI packages the verified candidate, public example suite, one-use controller
 public key, image digest, signed statement and minimal public receipt in
 `invoice-example-ARCH`. After downloading and unzipping the example,
-use the pinned source checkout to verify the demonstration.
+use the pinned source checkout to verify the demonstration. Set `COMMIT`
+to the full SHA shown by the Actions run. CI binds the signed example to it.
 
 ```sh
 python3 -I /path/to/SuperagentOS/tools/evidence.py ./*.intoto.json \
-  --public-key controller.pub --receipt "$(jq -r .id public)" \
+  --public-key controller.pub --revision "$COMMIT" --receipt "$(jq -r .id public)" \
   --sha256 "$(sha256sum invoice.py | cut -d' ' -f1)" \
   --suite-sha256 "$(sha256sum suite.json | cut -d' ' -f1)" \
   --image-sha256 "$(cut -d' ' -f1 image.sha256)"

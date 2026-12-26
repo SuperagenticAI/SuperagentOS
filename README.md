@@ -108,8 +108,9 @@ Expect software emulation to take considerably longer.
 [Build and boot](.github/workflows/iso.yml) runs on pushes to main, version tags,
 pull requests and manual dispatch. Each architecture has its own runner and
 artifact. Upload requires template identity checks, independent overlays,
-root growth, installation, disk-only boot, reboot, persistent
-memory and recursive task checks, and two public QA fixtures. Each image is
+root growth, two consecutive installer boots, installation, disk-only boot,
+reboot, persistent memory and recursive branch recovery. Public QA fixtures
+must accept the correct programs and reject forged output and lost state. Each image is
 accompanied by its package manifest, benchmark samples and SHA-256 file.
 CI additionally uses a pinned test-only Codex CLI and an offline model fixture. See
 [validation](docs/validation.md) for scope and reproduction.

@@ -2,10 +2,12 @@
 """Common Linux QEMU transport for the private controller and VM launcher."""
 
 import base64
+import contextlib
 import json
 import os
 import re
 import shutil
+import signal
 import socket
 import time
 from pathlib import Path
@@ -34,6 +36,23 @@ def qmp(work, command, **args):
                 if "error" in response:
                     raise RuntimeError(response["error"]["desc"])
             return response["return"]
+
+
+@contextlib.contextmanager
+def wall_timeout(seconds):
+    """Total deadline on the main thread of a single-request Linux controller."""
+    def expired(*_):
+        raise TimeoutError("request deadline exceeded")
+
+    if signal.getitimer(signal.ITIMER_REAL)[0]:
+        raise RuntimeError("deadline already active")
+    previous = signal.signal(signal.SIGALRM, expired)
+    try:
+        signal.setitimer(signal.ITIMER_REAL, seconds)
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
 
 
 def endpoint(work):
@@ -91,7 +110,8 @@ def vm_args(arch, work, *, live=False, restricted=False, cid=None):
     if not (work / "vars.fd").exists():
         shutil.copyfile(nvram, work / "vars.fd")
     native = {"amd64": "x86_64", "arm64": "aarch64"}[arch] == os.uname().machine
-    accel = ["-accel", "tcg", "-cpu", "max"]
+    tcg = "tcg,thread=single" if live and arch == "arm64" else "tcg"
+    accel = ["-accel", tcg, "-cpu", "max"]
     if native and os.access("/dev/kvm", os.W_OK):
         accel = ["-accel", "kvm"] + accel
     if os.getenv("QEMU_DATA"):

@@ -73,7 +73,10 @@ def verify(image, scratch):
     files = tree(root)
     check(files.get("/etc/superagentos/first-boot") == ("100600", "0", "0"),
           "missing or insecure first-boot marker")
-    for program in ("usr/local/lib/superagentos/enroll", "usr/local/bin/saos"):
+    for source in Path("build/overlay.list").read_text().splitlines():
+        program = source.removeprefix("rootfs/")
+        if not program.startswith("usr/local/"):
+            continue
         check(run("debugfs", "-R", "cat /" + program, root) == Path("rootfs", program).read_bytes(),
               f"unexpected {program}")
     check(f'BUILD_ID="{image.stem}"'.encode() in run("debugfs", "-R", "cat /etc/os-release", root),

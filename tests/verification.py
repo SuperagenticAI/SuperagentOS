@@ -5,6 +5,8 @@ import contextlib
 import io
 import json
 import stat
+import socket
+import time
 import subprocess
 import sys
 import tempfile
@@ -129,6 +131,12 @@ class Verification(unittest.TestCase):
             if changed:
                 with self.assertRaises((ValueError, subprocess.CalledProcessError)):
                     qa.evidence.verify(*args[:i], changed, *args[i+1:])
+        with self.assertRaises(ValueError):
+            qa.evidence.verify(*args, receipt="wrong-receipt")
+        short = self.evidence / "partial"
+        qa.evidence.sign(dict(record, checks=record["checks"][:1]), short, key)
+        with self.assertRaises(ValueError):
+            qa.evidence.verify(short, *args[1:])
         statement.write_bytes(statement.read_bytes()+b" ")
         with self.assertRaises(subprocess.CalledProcessError):
             qa.evidence.verify(*args)
@@ -148,6 +156,37 @@ class Verification(unittest.TestCase):
             {"path": "/", "status": 200, "text": "secret"}]}))
         self.assertEqual(self.invoke("inconclusive")["phase"], "image")
         self.machine.assert_not_called()
+
+    def test_http_rejects_partial_and_duplicate_responses(self):
+        # Use the actual HTTP parser on a socket pair, with no external server.
+        for headers, body, ok in [(b"", b'{"amount":2}', True),
+                                  (b"", b'{"amount":1,"amount":2}', False),
+                                  (b"Content-Length: 99\r\n", b'{"amount":2}', False),
+                                  (b"Content-Length: 12\r\n"*2, b'{"amount":2}', False)]:
+            client, server = socket.socketpair()
+            with client, server:
+                server.sendall(b"HTTP/1.0 200 OK\r\n" + headers + b"\r\n" + body)
+                server.shutdown(socket.SHUT_WR)
+                with patch.object(qa.service.Endpoint, "connect", lambda conn: setattr(conn, "sock", client)):
+                    case = {"path":"/", "status":200, "json":{"amount":2}}
+                    self.assertEqual(qa.service.check("test", case)["passed"], ok)
+
+    def test_http_wall_deadline(self):
+        case = {"path":"/", "status":200, "text":"ok", "max_ms":40}
+        start = time.monotonic()
+        with patch.object(qa.service.Endpoint, "request", side_effect=lambda *a: time.sleep(3)):
+            self.assertFalse(qa.service.check("test", case)["passed"])
+        self.assertLess(time.monotonic() - start, 1)
+
+    def test_incomplete_adapter_cannot_pass(self):
+        self.argv[self.argv.index(str(self.iso))] += ".qcow2"
+        self.iso.rename(self.iso.with_suffix(".qcow2"))
+        self.suite.write_text(json.dumps({"adapter":"http","checks":[
+            {"path":"/", "status":200, "text":"ok"}, {"action":"reboot"}]}))
+        def partial(guest, cases, results):
+            results.append({"index":0,"passed":True})
+        with patch.object(qa.service, "evaluate", side_effect=partial):
+            self.assertEqual(self.invoke("inconclusive")["phase"], "checks")
 
     def test_network_and_mounts(self):
         with patch.object(qa.transport.shutil, "copyfile"), tempfile.TemporaryDirectory() as temp:

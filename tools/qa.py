@@ -9,6 +9,7 @@ import json
 import os
 import re
 import resource
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -41,15 +42,8 @@ def bounded_file(path, limit):
     return data
 
 
-def unique_fields(pairs):
-    obj = dict(pairs)
-    if len(pairs) != len(obj):
-        raise ValueError("duplicate field")
-    return obj
-
-
 def cases(data):
-    suite = json.loads(data, object_pairs_hook=unique_fields)
+    suite = json.loads(data, object_pairs_hook=service.unique_fields)
     if isinstance(suite, dict):
         return service.validate(suite)
     if not isinstance(suite, list) or not 1 <= len(suite) <= 100:
@@ -179,6 +173,7 @@ def verify(args, record):
     if http and args.iso.suffix != ".qcow2":
         raise ValueError("HTTP QA requires a clean QCOW2 template")
     record["adapter"] = "http" if http else "cli"
+    record["check_count"] = len(suite["checks"] if http else suite)
     if args.revision:
         if not re.fullmatch("[0-9a-f]{40,64}", args.revision):
             raise ValueError("invalid revision")
@@ -200,6 +195,9 @@ def verify(args, record):
                 passed = code == 0 and actual == case["stdout"].encode()
                 record["checks"].append(dict(index=index, passed=passed, exit=code,
                                              stdout_sha256=sha(actual)))
+    if len(record["checks"]) != record["check_count"]:
+        if not record["checks"] or record["checks"][-1]["passed"]:
+            raise RuntimeError("verification stopped without a result")
     record["phase"] = "finished"
     return "pass" if all(check["passed"] for check in record["checks"]) else "fail"
 
@@ -218,11 +216,11 @@ def main():
     parser.add_argument("--arch", required=True, choices=("amd64", "arm64"))
     args = parser.parse_args()
     os.umask(0o077)
-    record = dict(schema=1, id=uuid.uuid4().hex, arch=args.arch, started=int(time.time()))
+    record = dict(phase="init", schema=1, id=uuid.uuid4().hex, arch=args.arch, started=int(time.time()))
     try:
         verdict = verify(args, record)
     except (OSError, ValueError, RuntimeError, TypeError, RecursionError, AttributeError,
-            subprocess.SubprocessError) as exc:
+            subprocess.SubprocessError, sqlite3.Error) as exc:
         record["error"] = type(exc).__name__
         verdict = "inconclusive"
     record.update(verdict=verdict, finished=int(time.time()))

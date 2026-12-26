@@ -20,6 +20,7 @@ rootfs/usr/local/lib/superagentos/execution.py
 rootfs/usr/local/lib/superagentos/interfaces.py
 rootfs/usr/local/lib/superagentos/memory.py
 rootfs/usr/local/lib/superagentos/request.py
+rootfs/usr/local/lib/superagentos/seed.sh
 rootfs/usr/local/lib/superagentos/state.py
 rootfs/usr/local/lib/superagentos/tasks.py
 rootfs/usr/local/lib/superagentos/workspaces.py

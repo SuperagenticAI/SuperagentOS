@@ -95,6 +95,11 @@ class Policy:
 
 
 class Handler(BaseHTTPRequestHandler):
+    def handle(self):
+        # An idle socket timeout alone can be reset by every incoming byte.
+        with vm.wall_timeout(40):
+            super().handle()
+
     def log_message(self, *args):
         pass
 
@@ -143,8 +148,9 @@ def tunnel(folder, source):
     proc = subprocess.Popen(command, cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             env={"PATH": os.environ["PATH"]})
     try:
-        if proc.stdout.readline(32).strip() != b"READY":
-            raise RuntimeError("guest tunnel failed")
+        with vm.wall_timeout(30):
+            if proc.stdout.readline(32) != b"READY\n":
+                raise RuntimeError("guest tunnel failed")
         yield path, proc
     finally:
         proc.terminate()

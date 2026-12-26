@@ -63,7 +63,9 @@ def verify(path, public, artifact, suite, image, revision=None, *, receipt=None)
     if (doc["_type"] != STATEMENT or doc["predicateType"] != PREDICATE or
             doc["subject"] != [{"name": "candidate", "digest": {"sha256": artifact.lower()}}] or
             record["verdict"] != "pass" or record["phase"] != "finished" or
-            not record["checks"] or not all(c["passed"] is True for c in record["checks"]) or
+            not record["checks"] or len(record["checks"]) != record["check_count"] or
+            not all(c["passed"] is True and c["index"] == i
+                    for i, c in enumerate(record["checks"])) or
             any(not re.fullmatch("[0-9a-fA-F]{64}", s) for s in (artifact, suite, image)) or
             (record["artifact_sha256"], record["suite_sha256"], record["image_sha256"]) !=
             (artifact.lower(), suite.lower(), image.lower()) or
@@ -80,7 +82,7 @@ def main():
     for name in ("sha256", "suite-sha256", "image-sha256"):
         cli.add_argument("--" + name, required=True)
     cli.add_argument("--revision")
-    cli.add_argument("--receipt")
+    cli.add_argument("--receipt", required=True, help="expected fresh controller receipt ID")
     args = cli.parse_args()
     try:
         print(verify(args.statement, args.public_key, args.sha256, args.suite_sha256,
