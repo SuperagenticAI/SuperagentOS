@@ -5,17 +5,18 @@ on:
   workflow_dispatch:
     inputs:
       commit:
-        description: Full source commit containing the candidate executable
+        description: Full source commit containing the candidate artifact
         required: true
         type: string
       sha256:
-        description: Expected SHA-256 of the exact executable
+        description: Expected SHA-256 of the exact artifact
         required: true
         type: string
 
 permissions:
   contents: read
 env:
+  FORMAT: ${{ vars.CANDIDATE_FORMAT || 'executable' }}
   SOURCE: ${{ vars.CANDIDATE_REPO }}
   REVISION: ${{ inputs.commit }}
   EXPECTED: ${{ inputs.sha256 }}
@@ -78,10 +79,16 @@ jobs:
         run: |
           tree=$(gh api "repos/$SOURCE/git/commits/$REVISION" --jq '.tree.sha')
           [[ $tree =~ ^[0-9a-f]{40}$ ]]
-          blob=$(gh api "repos/$SOURCE/git/trees/$tree" --jq '
-            select(.truncated == false) | .tree[]
-            | select(.path == "candidate" and .type == "blob" and .mode == "100755"
-                     and .size > 0 and .size <= 33554432) | .sha')
+          case "$FORMAT" in
+            executable) file=candidate; mode=100755; limit=33554432 ;;
+            project) file=candidate.zip; mode=100644; limit=104857600 ;;
+            *) exit 1 ;;
+          esac
+          blob=$(gh api "repos/$SOURCE/git/trees/$tree" |
+            jq -r --arg file "$file" --arg mode "$mode" --argjson limit "$limit" '
+              select(.truncated == false) | .tree[]
+              | select(.path == $file and .type == "blob" and .mode == $mode
+                       and .size > 0 and .size <= $limit) | .sha')
           [[ $blob =~ ^[0-9a-f]{40}$ ]]
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$SOURCE/git/blobs/$blob" \
             > "$RUNNER_TEMP/program"
@@ -97,7 +104,7 @@ jobs:
           printf '%s\n' "$SIGNING_KEY" > "$key"
           unset SIGNING_KEY
           rc=0
-          python3 -I tools/qa.py --arch amd64 --suite private/suite.json \
+          python3 -I tools/qa.py --format "$FORMAT" --arch amd64 --suite private/suite.json \
             --artifact "$RUNNER_TEMP/program" --sha256 "$EXPECTED" \
             --iso "$RUNNER_TEMP/qa.iso" --iso-sha256 "$ISO_SHA" \
             --topic "$REVISION" --attempts 3 --revision "$REVISION" --sign-key "$key" \
@@ -108,7 +115,7 @@ jobs:
             0:pass)
               receipt=$(jq -er '.id' "$RUNNER_TEMP/receipt")
               python3 -I tools/evidence.py "$RUNNER_TEMP/evidence/$receipt.intoto.json" \
-                --public-key private/controller.pub --max-age 900 --revision "$REVISION" --receipt "$receipt" \
+                --format "$FORMAT" --public-key private/controller.pub --max-age 900 --revision "$REVISION" --receipt "$receipt" \
                 --sha256 "$EXPECTED" --image-sha256 "$ISO_SHA" \
                 --suite-sha256 "$(sha256sum private/suite.json | cut -d' ' -f1)" > /dev/null
               echo "verdict=pass" >> "$GITHUB_OUTPUT" ;;

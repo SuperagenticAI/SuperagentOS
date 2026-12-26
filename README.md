@@ -49,18 +49,20 @@ files. The [launcher guide](docs/vm.md) covers storage, trust and recovery.
 ## What the alpha can do
 
 - **[Commands and workspaces](docs/primitives.md)** provide bounded JSON output,
-  trace export, file changes, checkpoints, independent branches and search.
-- **[The host broker](docs/broker.md)** can inject a bearer token for an
-  approved HTTPS operation from a restricted VM.
+  trace export, file changes, checkpoints, independent branches, search and storage cleanup.
+- **[The host broker](docs/broker.md)** supports approved HTTPS operations,
+  host-held credentials, persistent allowances and opt-in event streaming.
 
 - **[MCP, HTTP and A2A](docs/interfaces.md)** expose a small set of opt-in,
   local machine operations. The CLI works without starting a server.
 - **[Persistent memory](docs/experience.md)** stores notes on the installed
   filesystem and detects changes to the files they depend on.
 - **[Recursive tasks](docs/experience.md)** let an operator-selected executable
-  delegate work, fork projects, pass file references and resume across reboots.
+  delegate in multiple rounds, retry failed calls within a budget, fork
+  projects, pass file references and resume across reboots.
 - **[Independent verification](docs/verification.md)** tests a submitted CLI
-  program or HTTP service in a fresh VM. The QA operator owns the test suite, expectations,
+  program or HTTP service in a fresh VM. Submit one executable or a
+  [multi-file application](docs/verification.md#multi-file-applications). The QA operator owns the test suite, expectations,
   comparison and signed evidence on a separate machine. The builder receives a verdict.
   A [private GitHub Actions template](examples/private-qa.yml) can post a
   commit status without sharing tests with the source repository.

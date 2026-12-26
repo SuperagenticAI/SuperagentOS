@@ -16,6 +16,8 @@ from unittest.mock import patch, Mock
 
 sys.path.insert(0, str(Path("tools").resolve()))
 import qa
+import project
+import zipfile
 
 
 class Verification(unittest.TestCase):
@@ -61,6 +63,46 @@ class Verification(unittest.TestCase):
             private = json.loads(path.read_bytes())
             self.assertEqual(private["verdict"], status)
             return private
+
+    def test_project_roundtrip(self):
+        dist = self.artifact.parent/"dist"
+        (dist/"lib").mkdir(parents=True)
+        (dist/"lib"/"answer.py").write_text("value = 'hello'\n")
+        exe = dist/"candidate"
+        exe.write_text("#!/usr/bin/python3\nfrom lib.answer import value\nprint(value)\n")
+        exe.chmod(0o755)
+        payload = subprocess.check_output([sys.executable,"-I",qa.PROJECT_TOOL,"pack",dist])
+        target = self.artifact.parent/"deployed"
+        project.unpack(io.BytesIO(payload),target)
+        self.assertEqual(subprocess.check_output([target/"candidate"]), b"hello\n")
+        self.artifact.write_bytes(payload)
+        self.argv[self.argv.index("--sha256")+1] = qa.sha(payload)
+        key = self.artifact.parent/"signer"
+        subprocess.run(["ssh-keygen","-q","-t","ed25519","-N","","-f",key],check=True)
+        self.argv.extend(["--format","project","--sign-key",str(key)])
+        record = self.invoke("pass")
+        self.assertEqual(record["format"], "project")
+        statement = self.evidence / (record["id"] + ".intoto.json")
+        args = (statement, key.with_suffix(".pub"), qa.sha(payload),
+                record["suite_sha256"],record["image_sha256"])
+        self.assertEqual(qa.evidence.verify(*args, artifact_format="project"),record["id"])
+        with self.assertRaises(ValueError):
+            qa.evidence.verify(*args)
+        self.guest.install_project.assert_called_once_with(payload)
+        self.guest.install.assert_not_called()
+
+    def test_project_rejects_unsafe_entries(self):
+        for i, (name,mode) in enumerate([("../escape",stat.S_IFREG),("/abs",stat.S_IFREG),
+                                         ("linked",stat.S_IFLNK),("dir/../bad",stat.S_IFREG)]):
+            blob = io.BytesIO()
+            with zipfile.ZipFile(blob,"w") as z:
+                for path,kind in (("candidate",stat.S_IFREG),(name,mode)):
+                    info = zipfile.ZipInfo(path)
+                    info.external_attr = (kind | 0o755) << 16
+                    z.writestr(info,b"data")
+            with self.assertRaises(ValueError):
+                project.unpack(blob,self.artifact.parent/str(i))
+        self.assertFalse((self.artifact.parent/"escape").exists())
 
     def test_only_inputs_are_sent(self):
         result = self.invoke("pass")
@@ -133,6 +175,8 @@ class Verification(unittest.TestCase):
                     qa.evidence.verify(*args[:i], changed, *args[i+1:])
         with self.assertRaises(ValueError):
             qa.evidence.verify(*args, receipt="wrong-receipt")
+        with self.assertRaises(ValueError):
+            qa.evidence.verify(*args, artifact_format="project")
         short = self.evidence / "partial"
         qa.evidence.sign(dict(record, checks=record["checks"][:1]), short, key)
         with self.assertRaises(ValueError):

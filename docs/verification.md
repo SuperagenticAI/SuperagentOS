@@ -28,7 +28,7 @@ the guest. A source PR can change public tests in this repository. Those
 tests only exercise the infrastructure. The private suite has an independent
 owner, review process and release cadence.
 
-A candidate is one executable file (native binary or script with a shebang),
+The default candidate is one executable file (native binary or script with a shebang),
 up to 32 MiB, that reads stdin and writes stdout. There is no dependency
 installation, archive extraction or execution of candidate code on the
 controller. The CLI adapter is described first. The service adapter is below.
@@ -130,7 +130,10 @@ template. The normal image workflow uses **public synthetic fixtures only**.
    Ed25519 public key at `private/controller.pub`. Keep all secrets unavailable to builders. Use a dedicated status identity.
 3. Dispatch on the QA default branch with the full source commit SHA and
    expected executable SHA-256. This sample fetches a single executable Git
-   blob named `candidate` at the root of that exact commit. For a build
+   blob named `candidate` at the root of that exact commit by default.
+   Set the private QA repository variable `CANDIDATE_FORMAT` to `project`
+   to fetch a regular `candidate.zip` blob instead (up to 100 MiB).
+   For a build
    pipeline, replace only the retrieval step with your trusted artifact store,
    retaining the commit-to-digest binding. Never run PR scripts on this runner.
 4. The source commit receives `SuperagentOS/independent-qa` as pending, success,
@@ -154,7 +157,7 @@ cannot certify a rebuilt binary, a later merge commit or a changed policy.
 The optional `tools/build-candidate.py` accepts a complete, offline Git bundle
 with the requested commit reachable from a branch. On a disposable restricted
 guest it checks out that commit, runs `make candidate` and returns one file.
-The bundle and executable are limited to 32 MiB each. The make target must
+In executable mode the bundle and executable are limited to 32 MiB each. The make target must
 produce a self-contained executable named `candidate` in at most five
 minutes. Supply the approved disk and bundle digests independently.
 
@@ -170,6 +173,63 @@ and can choose its output. An authoritative source-to-binary binding requires
 a trusted build pipeline. Preserve the returned artifact digest and transfer
 only the candidate bytes and their provenance to QA. Do not run those bytes
 on the controller.
+
+## Multi-file applications
+
+Pass `--format project` to the builder, controller and release verifier.
+This is an offline deployment tree, with a fixed executable entry point and
+any supporting code, data and vendored dependencies. The guest still needs
+the appropriate CPU architecture, interpreters and system libraries.
+
+For example, a repository with `main.py` (an executable Python script
+with a shebang) and `pricing.py` can define this Makefile target.
+
+```make
+.PHONY: candidate
+candidate:
+	mkdir -p dist
+	install -m 755 main.py dist/candidate
+	install -m 644 pricing.py dist/pricing.py
+```
+
+On a trusted host, pass a pinned offline bundle to the disposable builder.
+Use an independent QA environment to receive the resulting ZIP and check
+its approved digest. Keep the expected digest and revision under operator
+control throughout.
+
+```sh
+python3 -I tools/build-candidate.py --arch amd64 --format project \
+  --image "$DISK" --image-sha256 "$IMAGE_SHA" --revision "$COMMIT" \
+  --bundle input.bundle --sha256 "$BUNDLE_SHA" --output candidate.zip
+```
+
+Alternatively, inside an existing builder run
+`python3 -I tools/project.py pack dist > candidate.zip`. Transfer the
+complete ZIP as opaque bytes. Preserve the matching trusted `project.py`
+beside the QA scripts. In the independent environment run the following
+with a private CLI or HTTP suite.
+
+```sh
+python3 -I tools/qa.py --arch amd64 --format project \
+  --image "$DISK" --image-sha256 "$IMAGE_SHA" --revision "$COMMIT" \
+  --artifact candidate.zip --sha256 "$ARTIFACT_SHA" --suite private/suite.json \
+  --sign-key "$QA_KEY" --evidence private/evidence > receipt.json &&
+id=$(jq -er .id receipt.json) &&
+python3 -I tools/evidence.py "private/evidence/$id.intoto.json" --format project \
+  --public-key private/controller.pub --receipt "$id" --revision "$COMMIT" \
+  --sha256 "$ARTIFACT_SHA" --image-sha256 "$IMAGE_SHA" --suite-sha256 "$SUITE_SHA"
+```
+
+The controller hashes the original bytes. Only the execution VM unpacks
+them. The unpacker accepts up to 8,192 regular files totaling 128 MiB in
+an uncompressed ZIP. The project bundle and ZIP transfer caps are 144 MiB
+each. Links, duplicate names, traversal, encrypted and compressed entries
+are rejected. Empty directories are omitted. Resolve resources relative
+to the executable in `/opt/saos-app/tree`. For HTTP services keep mutable
+data in the working directory so it survives a service restart.
+A package or delivery error blocks verification as inconclusive. Signed
+evidence binds both the format and the digest. Old statements default to
+the executable format.
 
 ## HTTP, crash and reboot checks
 

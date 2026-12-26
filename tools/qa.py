@@ -24,6 +24,8 @@ import service
 
 MAX_IO = 64 * 1024
 MAX_ARTIFACT = 32 * 1024 * 1024
+MAX_PROJECT = 144 * 1024 * 1024
+PROJECT_TOOL = Path(__file__).resolve().with_name("project.py")
 CODES = {"pass": 0, "fail": 1, "inconclusive": 2}
 DEVNULL = subprocess.DEVNULL
 
@@ -82,6 +84,21 @@ class Guest:
             "&& sha256sum /opt/candidate", artifact, timeout=120)
         if code or output != f"{sha(artifact)}  /opt/candidate\n".encode():
             raise RuntimeError("delivery failed")
+
+    def install_project(self, artifact):
+        self.install(artifact)
+        # Treat the ZIP as opaque bytes on the controller. Only the fresh
+        # guest parses it, before the dynamic service account starts.
+        code, _ = self.remote(
+            "set -e; sudo -n install -d -m 0755 -o agent /opt/saos-app; "
+            "ulimit -v 524288; timeout 90 python3 -I - install; "
+            "sudo -n chown -R root:root /opt/saos-app; "
+            "sudo -n unlink /opt/candidate; "
+            "printf '%s\\n' '#!/bin/sh' 'exec /opt/saos-app/tree/candidate' | "
+            "sudo -n tee /opt/candidate >/dev/null; sudo -n chmod 0555 /opt/candidate",
+            PROJECT_TOOL.read_bytes(), timeout=120)
+        if code:
+            raise RuntimeError("application installation failed")
 
     def evaluate(self, data):
         # Losing the local SSH writer on a flood does not stop the guest
@@ -171,7 +188,8 @@ def verify(args, record):
     record["suite_sha256"] = sha(raw)
     suite = cases(raw)
     record["phase"] = "artifact"
-    artifact = bounded_file(args.artifact, MAX_ARTIFACT)
+    record["format"] = args.format
+    artifact = bounded_file(args.artifact, MAX_PROJECT if args.format == "project" else MAX_ARTIFACT)
     record["artifact_sha256"] = sha(artifact)
     if args.sha256.lower() != record["artifact_sha256"]:
         raise ValueError("wrong artifact")
@@ -197,7 +215,10 @@ def verify(args, record):
     record["phase"] = "boot"
     with machine(args) as vm:
         record["phase"] = "delivery"
-        vm.install(artifact)
+        if args.format == "project":
+            vm.install_project(artifact)
+        else:
+            vm.install(artifact)
         record["phase"] = "checks"
         record["checks"] = []
         if http:
@@ -218,6 +239,7 @@ def verify(args, record):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--iso", "--image", type=Path, required=True)
+    parser.add_argument("--format", choices=("project","executable"), default="executable")
     parser.add_argument("--sign-key", type=Path)
     parser.add_argument("--revision")
     parser.add_argument("--topic")

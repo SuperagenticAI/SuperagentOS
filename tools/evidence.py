@@ -55,7 +55,7 @@ def unique_fields(pairs):
     return data
 
 
-def verify(path, public, artifact, suite, image, revision=None, *, receipt=None, max_age=None):
+def verify(path, public, artifact, suite, image, revision=None, *, receipt=None, max_age=None, artifact_format="executable"):
     fields = public.read_bytes().strip().split()
     if len(fields) < 2 or fields[0] != b"ssh-ed25519":
         raise ValueError("expected a pinned Ed25519 key")
@@ -70,6 +70,7 @@ def verify(path, public, artifact, suite, image, revision=None, *, receipt=None,
     record = doc["predicate"]
     now = int(time.time())
     if (type(record["schema"]) is not int or record["schema"] != 1 or
+            record.get("format", "executable") != artifact_format or
             type(record["started"]) is not int or type(record["finished"]) is not int or
             not 0 < record["started"] <= record["finished"] <= now + 60 or
             (max_age is not None and (max_age <= 0 or now - record["finished"] > max_age)) or
@@ -96,13 +97,15 @@ def main():
     cli.add_argument("--public-key", type=Path, required=True)
     for name in ("sha256", "suite-sha256", "image-sha256"):
         cli.add_argument("--" + name, required=True)
+    cli.add_argument("--format", choices=("project","executable"), default="executable")
     cli.add_argument("--revision")
     cli.add_argument("--max-age", type=int, help="maximum age in seconds for a live release gate")
     cli.add_argument("--receipt", required=True, help="expected fresh controller receipt ID")
     args = cli.parse_args()
     try:
         print(verify(args.statement, args.public_key, args.sha256, args.suite_sha256,
-                     args.image_sha256, args.revision, receipt=args.receipt, max_age=args.max_age))
+                     args.image_sha256, args.revision, receipt=args.receipt, max_age=args.max_age,
+                     artifact_format=args.format))
     except (OSError, ValueError, TypeError, KeyError, RecursionError, subprocess.SubprocessError):
         sys.exit("release blocked")
 

@@ -24,11 +24,14 @@ def main():
     cli.add_argument("--bundle", type=Path, required=True)
     cli.add_argument("--sha256", required=True)
     cli.add_argument("--revision", required=True)
+    cli.add_argument("--format", choices=("project","executable"), default="executable")
     cli.add_argument("--output", type=Path, required=True)
     args = cli.parse_args()
     if not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", args.revision):
         raise ValueError("full commit required")
-    bundle = qa.bounded_file(args.bundle, qa.MAX_ARTIFACT)
+    project = args.format == "project"
+    limit = qa.MAX_PROJECT if project else qa.MAX_ARTIFACT
+    bundle = qa.bounded_file(args.bundle, limit)
     if qa.sha(bundle) != args.sha256.lower():
         raise ValueError("bundle mismatch")
     if not args.iso.is_file():
@@ -45,16 +48,19 @@ cd project
 git checkout -q --detach {args.revision}
 test "$(git rev-parse HEAD)" = {args.revision}
 timeout -k 2 300 make candidate </dev/null >/dev/null
-test -f candidate && test ! -L candidate && test -x candidate
-cat candidate
 """
-        code, artifact = guest.remote(command, timeout=360, limit=qa.MAX_ARTIFACT)
-        if code or not 0 < len(artifact) <= qa.MAX_ARTIFACT:
+        if project:
+            command += "python3 -I - pack dist"
+        else:
+            command += "test -f candidate && test ! -L candidate && test -x candidate || exit 1; cat candidate"
+        code, artifact = guest.remote(command, qa.PROJECT_TOOL.read_bytes() if project else b"",
+                                      timeout=360, limit=limit)
+        if code or not 0 < len(artifact) <= limit:
             raise RuntimeError("build unavailable")
     with args.output.open("xb") as out:
         out.write(artifact)
     # These are the untrusted builder's output bytes. No QA verdict yet.
-    print(json.dumps({"revision": args.revision, "bundle_sha256": qa.sha(bundle),
+    print(json.dumps({"format": args.format, "revision": args.revision, "bundle_sha256": qa.sha(bundle),
                       "artifact_sha256": qa.sha(artifact)}))
 
 
