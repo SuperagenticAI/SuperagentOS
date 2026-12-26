@@ -5,6 +5,7 @@
   <a href="#documentation">Documentation</a> &nbsp; · &nbsp;
   <a href="docs/architecture.md">Architecture</a> &nbsp; · &nbsp;
   <a href="docs/benchmarks.md">Benchmarks</a> &nbsp; · &nbsp;
+  <a href="#contributing">Contributing</a> &nbsp; · &nbsp;
   <a href="https://github.com/SuperagenticAI/SuperagentOS/releases">Releases</a>
 </p>
 
@@ -161,6 +162,12 @@ the submitted artifact, image and test suite.
 
 These Markdown guides also build as a
 [searchable GitHub Pages site](DOCUMENTATION.md).
+
+## Contributing
+
+> [!NOTE]
+> SuperagentOS is developed internally. We do not accept external pull requests
+> or patches. See the [contribution policy](CONTRIBUTING.md).
 
 ## License and provenance
 
