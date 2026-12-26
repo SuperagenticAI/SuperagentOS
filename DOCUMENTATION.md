@@ -1,10 +1,12 @@
 # Build and publish the documentation
 
-The repository [README](README.md) is the launch page on GitHub.
-[docs/index.md](docs/index.md) is the website home page. Each article is
-Markdown. [mkdocs.yml](mkdocs.yml) controls navigation, search and the Material
-theme. Styling lives in [extra.css](docs/stylesheets/extra.css). Site
-dependencies stay outside the OS package list.
+The documentation publishes to
+[https://superagenticai.github.io/SuperagentOS/](https://superagenticai.github.io/SuperagentOS/).
+The [README](README.md#documentation) links to the Markdown guides on GitHub.
+Edit [docs/index.md](docs/index.md) for the site home page,
+[mkdocs.yml](mkdocs.yml) for navigation and search, and
+[extra.css](docs/stylesheets/extra.css) for styling. Site dependencies stay
+outside the OS package list.
 
 ## Local preview
 
@@ -26,31 +28,36 @@ from the directory containing `index.html`.
 
 ## Publish on GitHub Pages
 
-The [pull request check](.github/workflows/docs-check.yml) builds the site in
-strict mode with read-only repository permissions. It cannot publish to Pages.
+### First deployment
 
-The [publication workflow](.github/workflows/docs.yml) runs only on manual
-dispatch from `main`. A push, pull request or OS release never deploys the
-site. The job uploads only `site/`. It does not build an OS image.
-
-1. Review all content under `docs/`, including downloads and previews. A
-   private GitHub repository can have a publicly accessible Pages site.
-   Confirm your plan supports Pages and select the intended site visibility
-   before deploying. Repository and Actions links still need repository access.
-2. Merge the reviewed documentation into the default branch. In **Settings >
-   Pages**, select **GitHub Actions** as the publishing source. Restrict the
-   `github-pages` environment to `main` and configure reviewers if needed.
+1. Review the files under `docs/`, including downloads and previews. Pages can
+   publish these files publicly even when the repository is private. Access to
+   a private repository still requires permission.
+2. In **Settings > Pages > Build and deployment**, set **Source** to
+   **GitHub Actions**. Private repositories need a plan that supports Pages.
 3. In **Actions > Publish documentation**, choose **Run workflow** on `main`.
-   Follow the deployment URL shown in the result. Test a deep link, the
-   terminal images, search for `recursive` and open the hardware checklist.
-4. Once the address is stable, add it to the repository description and
-   README. The workflow reads the deployed base URL from Pages for the
-   sitemap, canonical links, error page and the [social card](docs/brand/launch.png). For a custom domain, configure
-   DNS and HTTPS in Pages settings before running the workflow again.
+   Confirm that the **deploy** job succeeded. Open the site, search for
+   `recursive` and follow a result. Check that the terminal images load on
+   the first VM guide.
 
-The site uses relative URLs so it can live under a repository path. To
-revert a published change, restore the reviewed Markdown on `main` and
-dispatch the workflow again.
+### Subsequent updates
+
+The [publication workflow](.github/workflows/docs.yml) runs on pushes to
+`main` that change `docs/**`, `overrides/**`, `mkdocs.yml`, `tools/docs_links.py`,
+`requirements-docs.txt` or the workflow itself. Before Pages is enabled,
+these pushes build the site and skip deployment. Once enabled, the workflow
+checks the destination and uploads only `site/`. To revert a published change,
+restore the previous Markdown on `main`.
+
+The [pull request check](.github/workflows/docs-check.yml) uses read-only
+permissions. To reproduce its strict build with the project path locally, run
+
+```sh
+SAOS_DOCS_URL=https://superagenticai.github.io/SuperagentOS/ python -m mkdocs build --strict
+```
+
+The sitemap, canonical links and [social card](docs/brand/launch.png) use
+this address. Keep the capital letters and the trailing slash in `/SuperagentOS/`.
 
 ## Keep the launch pages accurate
 
@@ -59,6 +66,8 @@ dispatch the workflow again.
   `docs/` with relative paths such as `../tools/qa.py`. The [link hook](tools/docs_links.py)
   checks those paths and builds GitHub links. Pages uses `main` until the tag
   matching `VERSION` is in the history of `main`, then pins the links to that tag.
+  After tagging a release, run **Publish documentation** on `main` to refresh
+  the links. Pushing a tag alone does not trigger deployment.
   To preview the tagged links locally set `SAOS_SOURCE_REF=v0.6.0` for the build.
 - Check command examples against the matching OS version. Label host,
   guest and QA commands separately. Use synthetic data in screenshots.

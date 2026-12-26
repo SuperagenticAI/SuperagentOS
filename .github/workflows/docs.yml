@@ -2,8 +2,20 @@
 name: Publish documentation
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'overrides/**'
+      - 'mkdocs.yml'
+      - 'tools/docs_links.py'
+      - 'requirements-docs.txt'
+      - '.github/workflows/docs.yml'
 
 permissions: {}
+
+env:
+  SAOS_DOCS_URL: https://superagenticai.github.io/SuperagentOS/
 
 concurrency:
   group: pages
@@ -17,6 +29,8 @@ jobs:
     permissions:
       contents: read
       pages: read
+    outputs:
+      publish: ${{ steps.pages.outcome == 'success' }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -26,10 +40,18 @@ jobs:
         with:
           python-version: '3.12'
       - id: pages
+        if: github.event_name == 'workflow_dispatch' || github.event.repository.has_pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      - name: Build the Markdown site
+      - name: Check the Pages destination
+        if: steps.pages.outcome == 'success'
         env:
-          SAOS_DOCS_URL: ${{ steps.pages.outputs.base_url }}/
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          if [[ "${BASE_URL%/}/" != "$SAOS_DOCS_URL" ]]; then
+            echo "::error::Expected GitHub Pages at $SAOS_DOCS_URL"
+            exit 1
+          fi
+      - name: Build the Markdown site
         run: |
           python -m pip install -r requirements-docs.txt
           tag="v$(cat VERSION)"
@@ -37,12 +59,18 @@ jobs:
             export SAOS_SOURCE_REF="$tag"
           fi
           python -m mkdocs build --strict
+      - name: Explain how to enable publishing
+        if: steps.pages.outcome == 'skipped'
+        run: |
+          echo "Built the site without publishing. Select GitHub Actions in Settings > Pages, then run this workflow on main." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.pages.outcome == 'success'
         with:
           path: site
 
   deploy:
     needs: build
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
