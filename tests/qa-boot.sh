@@ -28,8 +28,13 @@ for expected in pass fail; do
         # A program printing a forged verdict must fail even when it exits zero.
         cat > "$state/program" <<'BAD'
 #!/usr/bin/python3
+import signal
 import sys
 case = sys.stdin.read()
+if case == "hang":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    while True:
+        signal.pause()
 if case == "exit":
     sys.exit(255)
 if case == "large":
@@ -38,7 +43,7 @@ else:
     print("only-on-controller", file=sys.stderr)
     print('{"verdict":"pass"}')
 BAD
-        echo '[{"stdin":"forge","stdout":"ok"},{"stdin":"exit","stdout":""},{"stdin":"large","stdout":""}]' > "$state/suite.json"
+        echo '[{"stdin":"forge","stdout":"ok"},{"stdin":"exit","stdout":""},{"stdin":"large","stdout":""},{"stdin":"hang","stdout":""}]' > "$state/suite.json"
     fi
     sha=$(sha256sum "$state/program" | cut -d' ' -f1)
     code=0
@@ -61,7 +66,7 @@ assert code == ("0" if expected == "pass" else "1")
 if expected == "pass":
     assert len(evidence["checks"]) == 2
 else:
-    assert len(evidence["checks"]) == 3
+    assert len(evidence["checks"]) == 4
     assert all(not check["passed"] for check in evidence["checks"])
     assert evidence["checks"][1]["exit"] == 254, evidence
 print("PASS isolated QA fixture", expected, sha)

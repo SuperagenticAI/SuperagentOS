@@ -22,6 +22,8 @@ if [[ -e $marker ]]; then
     echo "$result"
     if ((rc != 0)) && [[ $rc != 1 || $result != *NOCHANGE:* ]]; then exit 1; fi
     resize2fs /dev/vda2
+    ip -brief -4 address
+    stat -c '%n %U:%G %a' / /work /etc/superagentos
 elif [[ ! -s $key ]] && { ! grep -qw 'boot=live' /proc/cmdline || [[ ! -f /run/live/medium/live/SuperagentOS ]]; }; then
     echo 'No operator key. Enrollment is closed on this installed disk.' >&2
     exit 1

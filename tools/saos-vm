@@ -106,17 +106,26 @@ def up(args, work):
         port = vm.endpoint(work)
         accel = "kvm" if vm.qmp(work, "query-kvm")["enabled"] else "tcg"
         vm.pin_host(work, deadline, diagnostic=True)
+        diagnostic = ""
+        # After the host key is known, a readiness failure is separate from
+        # waiting for firmware and the kernel to start.
+        deadline = min(deadline, time.monotonic() + 120)
         while time.monotonic() < deadline:
             try:
-                if subprocess.run(vm.ssh_args(port) + ["sudo -n true && test -w /work"],
-                                  cwd=work, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                  timeout=20).returncode == 0:
+                result = subprocess.run(vm.ssh_args(port) + [
+                    "sudo -n true && { test -w /work || { echo /work-unwritable >&2; exit 1; }; }"],
+                    cwd=work, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                    stdout=subprocess.DEVNULL, timeout=20)
+                if result.returncode == 0:
                     break
+                diagnostic = result.stderr[-512:].decode(errors="replace").strip()
+                if not diagnostic:
+                    diagnostic = f"SSH readiness command exited {result.returncode}"
             except subprocess.TimeoutExpired:
-                pass
+                diagnostic = "SSH connection timed out"
             time.sleep(1)
         else:
-            raise TimeoutError("SSH readiness deadline expired")
+            raise TimeoutError(f"SSH readiness deadline expired ({diagnostic})")
         (work / "seed.iso").unlink(missing_ok=True)
         result = dict(name=args.name, arch=info["arch"], port=port, accelerator=accel,
                       ready_seconds=round(time.monotonic() - start, 3),

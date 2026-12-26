@@ -3,7 +3,7 @@
 .PHONY: help iso seed smoke qa-smoke vm-smoke check verify
 help:
 	@echo "make check            Run offline checks without a VM"
-	@echo "make verify           Inspect ISO, EFI loader and SquashFS without mounting"
+	@echo "make verify           Inspect ISO and QCOW2 media without mounting"
 	@printf '%s\n' 'make iso              Build on a dedicated native Linux runner as root' \
 	  'make seed KEY=…       Make an enrollment ISO from one Ed25519 public key' \
 	  'make smoke            Install and reboot in a temporary QEMU VM on Linux'
@@ -24,6 +24,7 @@ check:
 	python3 tests/check.py -v
 	python3 tests/experience.py -v
 	python3 tests/verification.py -v
+	python3 tests/template.py -v
 	PATH="$(CURDIR)/rootfs/usr/local/bin:$$PATH" python3 tests/protocols.py -v
 verify:
 	bash tests/media.sh

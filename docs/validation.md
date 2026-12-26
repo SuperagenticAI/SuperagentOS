@@ -3,7 +3,7 @@
 ## Reproduce the test gates
 
 Run `make check` from the checkout with Bash, GNU Make, Python 3.11+, OpenSSH
-client tools and xorriso. These tests use synthetic disk metadata and temporary
+client tools, xorriso, e2fsprogs and qemu-utils. These tests use synthetic disk metadata and temporary
 files. They exercise rejection of unsafe targets, key validation, a round trip
 through a seed ISO, stdio negotiation, HTTP agent-card discovery, concurrent
 memory updates, stale inputs, nested delegation and controller failure modes.
@@ -13,7 +13,9 @@ A clean build calls `build/bootstrap.sh` with a new temporary directory. It
 checks the Debian keyring, resolves packages with mmdebstrap, installs a
 native kernel and builds the live initramfs. `build/media.sh` adds the overlay,
 checks the initramfs, generates the EFI application, compresses the root
-filesystem and authors the ISO. Never point these root-only scripts at a
+filesystem and authors the ISO. `build/disk.sh` uses the same clean tree,
+creates the one-shot enrollment marker and builds a standalone GPT disk
+using regular files, mtools, mke2fs and qemu-img. There are no loop mounts. Never point these root-only scripts at a
 valuable machine or untrusted checkout.
 
 Normally APT uses trixie, trixie-updates and trixie-security. An offline
@@ -26,7 +28,18 @@ Apply updates before connecting a guest to an untrusted network.
 Run `make verify` to check the ISO and manifest checksums, El Torito and GPT
 entries, matching EFI loaders, the compressed filesystem checksum, the guest
 programs, root directory ownership and mode, and the absence of enrolled keys or an
-initialized machine ID.
+initialized machine ID. It then checks the standalone QCOW2 and partition
+geometry, runs read-only ext4 checks and scans the directory tree using
+debugfs. A machine ID, enrollment key, SSH host key or random seed fails
+the template check. The QCOW2 must contain a root-owned 0600 first-boot marker.
+
+Run `make vm-smoke` to start two independent instances, one expanded to
+20 GiB and the other at the base size. The test verifies distinct machine,
+host and operator identities, file isolation and base checksums. It restarts
+the larger instance with the other operator's seed and verifies the original
+key and files still work. It then temporarily moves the authorized key inside
+the disposable VM and checks that enrollment stays closed. See the
+[benchmark definition](vm.md#measurements) for the JSON outputs.
 
 Run `make smoke` to test an existing artifact. For the same Codex gate used in
 CI, point `CODEX_ARCHIVE` at the appropriate unmodified npm tarball. The guest
@@ -54,7 +67,7 @@ external inference, generated code execution or API cost.
    virtual disk, then verify a second attempt is refused.
 3. Power off. Start a fresh QEMU process with just the installed disk and firmware.
    Require a different boot ID, working SSH, ext4 root, mounted FAT ESP, the
-   expected architecture, networking, SSH, resolver and firewall.
+   expected architecture, networking, SSH, resolver, zram swap and firewall.
 4. Download a tiny test package over the user-mode network from a temporary host
    HTTP server. Verify its hash and install through APT. Launch a Python job via
    the systemd user manager, check its output under `/work`, exercise protocol
@@ -76,8 +89,9 @@ test never uploads an operator key, installed disk or seed.
 
 Run `make qa-smoke` after building an image. Two additional diskless VMs
 exercise the [independent controller](verification.md). A correct CLI must
-pass both cases. A second executable exits zero and prints its own invented
-pass report. QA must reject that output. The script checks the public receipt
+pass both cases with fresh shared memory. A second executable prints its
+own passing report, exits 255, produces oversized output or ignores SIGTERM
+on separate inputs. All four cases must fail. The script checks the public receipt
 fields, the private evidence, exit codes and suppression of guest stderr.
 Both fixtures are public. This test uses no production suite or CI credentials.
 

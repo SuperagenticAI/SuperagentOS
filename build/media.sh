@@ -56,7 +56,7 @@ touch /var/lib/systemd/linger/agent
 visudo -c
 systemctl set-default multi-user.target
 systemctl disable ssh.socket
-systemctl mask ssh.socket sleep.target suspend.target hibernate.target hybrid-sleep.target
+systemctl mask ssh.socket sshd-keygen.service sleep.target suspend.target hibernate.target hybrid-sleep.target
 systemctl enable systemd-networkd.service systemd-resolved.service systemd-timesyncd.service \
     nftables.service ssh.service
 # No operator keys, host keys, random seed or build-machine identity in the ISO.

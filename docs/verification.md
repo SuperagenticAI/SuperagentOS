@@ -20,8 +20,9 @@ Builder machine                 Private QA controller         Fresh test VM
   public verdict ◄───────────── emit receipt                  destroy VM
 ```
 
-[tools/qa.py](../tools/qa.py) runs on a dedicated Linux controller. Use a
-reviewed, pinned copy of it and [tools/seed.py](../tools/seed.py) from the
+[tools/qa.py](../tools/qa.py) runs on a dedicated Linux controller. Use
+reviewed, pinned copies of it, [tools/vm.py](../tools/vm.py) and
+[tools/seed.py](../tools/seed.py) from the
 same trusted revision. No QA controller or acceptance suite is installed in
 the guest. A source PR can change public tests in this repository. Those
 tests only exercise the infrastructure. The private suite has an independent
@@ -36,9 +37,12 @@ The controller verifies the artifact digest, pins the ISO digest, boots
 read-only media with a fresh enrollment key, copies the bytes and compares
 the received digest before starting any program. The private key stays on
 the controller. There is no shared workspace, forwarded SSH agent or persistent
-disk. QEMU restricts outbound networking and forwards SSH on loopback. Each
-case runs as a transient systemd service with a dynamic user, private network,
-15-second runtime, 512 MiB of memory and 64-task limit. The VM is destroyed
+disk. QEMU restricts outbound networking and allocates the loopback port.
+The controller pins the host key from the VM console before logging in.
+Use an ISO from alpha.3 or later. Each case gets a transient systemd service
+with a dynamic user, private network, IPC, devices and 16 MiB shared memory
+mount. It has a 15-second runtime, two-second stop grace period, 512 MiB of
+memory and a 64-task limit. The VM is destroyed
 after each submission. Cases share a kernel within that submission.
 
 **The program necessarily observes the input delivered to it.** The QA
@@ -85,8 +89,8 @@ Only the receipt goes to stdout. A typical receipt contains three fields.
 | Exit | Verdict | Interpretation |
 | --- | --- | --- |
 | 0 | pass | Every invocation returned zero and matched stdout byte for byte |
-| 1 | fail | At least one mismatch or unsuccessful guest execution |
-| 2 | inconclusive | Invalid input, digest mismatch, transport error, output overflow, missing evidence or another controller failure |
+| 1 | fail | At least one mismatch, oversized output or unsuccessful guest execution |
+| 2 | inconclusive | Invalid input, digest mismatch, transport error, missing evidence or another controller failure |
 
 An invocation or infrastructure failure may produce no valid receipt.
 **Require exit 0, a valid pass receipt and the correct artifact hash together.**
@@ -94,6 +98,9 @@ A guest service failure can also surface as a failed check. Investigate
 infrastructure problems in QA before attributing a failure to the change.
 Success covers only the specified behavior of the tested bytes. Repeat QA
 when the artifact, suite, platform or trusted image changes.
+
+Guest exit 255 is recorded as 254 to reserve SSH status 255 for transport
+errors. Output above 64 KiB fails the case.
 
 The private file `<id>.json` records the suite and image digests, artifact
 identity, architecture, timestamps, phase, per-case index, exit code, outcome
@@ -109,7 +116,7 @@ template. The normal image workflow uses **public synthetic fixtures only**.
 
 1. Create a separate private QA repository. Limit access to QA maintainers,
    protect the default branch and restrict workflow changes. Copy the reviewed
-   controller and seed tool under `tools/`, the template to
+   `qa.py`, `vm.py` and `seed.py` under `tools/`, the template to
    `.github/workflows/private-qa.yml` and your private suite to
    `private/suite.json`. Never copy that suite into a public workflow or a
    builder checkout.

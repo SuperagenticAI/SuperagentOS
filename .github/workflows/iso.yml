@@ -58,9 +58,14 @@ jobs:
           set -o pipefail
           make vm-smoke 2>&1 | tee out/vm-test.log
           tar -czf out/saos-vm-linux.tar.gz -C tools saos-vm vm.py seed.py
+          cd out
+          name="superagentos-$(cat ../VERSION)-${{ matrix.arch }}"
+          cp "$name.sha256" release-digests
+          sha256sum saos-vm-linux.tar.gz "$name.benchmarks.json" >> release-digests
+          mv -f release-digests "$name.sha256"
       - name: Fetch test-only Codex CLI
         run: |
-          curl --proto '=https' -fsSL --retry 3 \
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
             "https://registry.npmjs.org/@openai/codex/-/codex-0.180.0-linux-${{ matrix.vendor }}.tgz" \
             -o "$RUNNER_TEMP/codex.tgz"
       - name: Install on blank qcow2, boot without ISO, run Codex and reboot

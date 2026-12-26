@@ -52,7 +52,7 @@ def pin_host(work, deadline, *, diagnostic=False):
         buf = buf[-16384:] + base64.b64decode(chunk)
         if diagnostic and chunk:
             (work / "boot.log").write_bytes(buf[-16384:])
-            if b"Failed to start" in buf and b"saos-enroll" in buf:
+            if re.search(rb"Failed to start [^\r\n]{0,128}saos-enroll", buf):
                 raise RuntimeError("guest enrollment failed, see boot.log")
         match = re.search(rb"SAOS_HOST_KEY (ssh-ed25519 [A-Za-z0-9+/]{68})\r*\n", buf)
         if match:

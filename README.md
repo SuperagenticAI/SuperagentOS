@@ -5,8 +5,8 @@
 SuperagentOS is a headless, installable Linux distribution for a single trusted
 agent operator per machine. The alpha builds a Debian 13 userspace and kernel,
 adds the SuperagentOS installer, boot configuration and machine interfaces, and
-produces a hybrid UEFI ISO for each of AMD64 and ARM64. The installed system
-starts systemd, wired networking, a firewall and key-only SSH. There is no desktop,
+produces both a UEFI installer ISO and a QCOW2 VM template for AMD64 and ARM64.
+The installed system starts systemd, wired networking, a firewall and key-only SSH. There is no desktop,
 container requirement, model service, telemetry client or dependency on another
 agent repository.
 
@@ -14,7 +14,37 @@ agent repository.
 The `agent` account has unrestricted passwordless sudo. Use an isolated VM or
 dedicated spare machine, never a shared host. The target is unencrypted. The
 installer writes a new partition table. Use an empty disk whose contents you
-can afford to lose. Start with the disposable VM test below.
+can afford to lose. For a Linux VM, start with the prebuilt template below.
+
+## Start a Linux VM
+
+On an AMD64 or ARM64 Linux host with Python 3.11+, download the matching
+`superagentos-amd64` or `superagentos-arm64` artifact from a successful
+[Build and boot run](https://github.com/SuperagenticAI/SuperagentOS/actions/workflows/iso.yml).
+Unzip it into a persistent directory. Verify the source and run identity
+before using it. The SHA-256 manifest detects corruption, and the artifacts
+are unsigned. On a Debian or Ubuntu AMD64 host, install the prerequisites once.
+
+```sh
+sudo apt-get install python3 openssh-client xorriso qemu-utils qemu-system-x86 ovmf ipxe-qemu
+# For ARM64 guests replace qemu-system-x86 ovmf with qemu-system-arm qemu-efi-aarch64.
+sha256sum -c superagentos-*.sha256
+tar -xzf saos-vm-linux.tar.gz
+```
+
+Launch, use and stop the default machine in that directory.
+
+```sh
+./saos-vm up
+./saos-vm ssh default saos info
+./saos-vm down
+```
+
+`up` generates a private per-instance key and writable overlay, waits for
+authenticated SSH and prints JSON. The default disk is 8 GiB. To create a
+second instance with 20 GiB, run `./saos-vm up second --disk-gib 20`.
+Keep the base image at its original path. Stopping a machine preserves its
+files. The [launcher guide](docs/vm.md) covers storage, trust and recovery.
 
 ## What the alpha can do
 
@@ -34,13 +64,13 @@ can issue a trusted verification result for the exact artifact.
 ## Build and test
 
 Use a disposable Linux builder of the target architecture with root privileges,
-at least 12 GiB free, a working CA trust store and access to the Debian archives.
+at least 16 GiB free, a working CA trust store and access to the Debian archives.
 On Debian 13, install the native build and test tools.
 
 ```sh
 sudo apt-get update
 sudo apt-get install --no-install-recommends make curl ca-certificates mmdebstrap \
-  squashfs-tools xorriso mtools python3 openssh-client qemu-utils ipxe-qemu
+  squashfs-tools xorriso mtools python3 openssh-client qemu-utils ipxe-qemu e2fsprogs fdisk
 # AMD64 builders
 sudo apt-get install qemu-system-x86 ovmf
 # For ARM64 builders use qemu-system-arm and qemu-efi-aarch64 instead.
@@ -49,10 +79,12 @@ mkdir -p out
 make check
 sudo make iso
 make verify
+make vm-smoke
 make smoke
 make qa-smoke
 ```
 
+`make iso` builds both formats from the same fresh Debian tree.
 Builds use ordinary files in a temporary staging directory. The boot test runs as
 a normal user, generates a temporary key, creates a new 12 GiB sparse qcow2,
 and uses KVM if available or QEMU software emulation otherwise. It **never**
@@ -62,10 +94,11 @@ Expect software emulation to take considerably longer.
 
 [Build and boot](.github/workflows/iso.yml) runs on pushes to main, version tags,
 pull requests and manual dispatch. Each architecture has its own runner and
-artifact. Upload requires installation, disk-only boot, reboot, persistent
+artifact. Upload requires template identity checks, independent overlays,
+root growth, installation, disk-only boot, reboot, persistent
 memory and recursive task checks, and two public QA fixtures. Each image is
-accompanied by its package manifest and SHA-256 file. CI additionally
-uses a pinned test-only Codex CLI and an offline model fixture. See
+accompanied by its package manifest, benchmark samples and SHA-256 file.
+CI additionally uses a pinned test-only Codex CLI and an offline model fixture. See
 [validation](docs/validation.md) for scope and reproduction.
 
 ## Enroll and install
@@ -87,7 +120,7 @@ this alpha. No physical disks were used for development.
 
 2. Attach the OS ISO and `out/seed.iso` as separate read-only virtual CD drives.
    For compatible bare metal, use trusted UEFI installation media and a second
-   ISO9660 or FAT volume labeled `SAOS_SEED` containing only `agent.pub` at its
+   removable ISO9660 or FAT volume labeled `SAOS_SEED` containing only `agent.pub` at its
    root. Boot the OS media. The live system waits for the seed and prints its
    SSH host fingerprint to the console. A missing or invalid seed blocks SSH.
    Protect access to the boot media and console. A substituted seed grants root.
@@ -109,7 +142,7 @@ this alpha. No physical disks were used for development.
    sudo systemctl poweroff
    ```
 
-   The installer accepts direct virtio, SATA/SCSI and NVMe whole-disk names.
+   The installer accepts direct virtio, SATA/SCSI, eMMC and NVMe whole disks.
    It refuses mounted, partitioned, USB, removable, read-only and signature-bearing
    devices. These checks cannot detect all valuable raw data. There is no force
    option. On failure, inspect the console and disk state before retrying.
@@ -153,5 +186,5 @@ to reach a guest service. Treat all agent code and installed packages as trusted
 Original files are Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 Included Debian packages retain their own terms. Keep the manifest and meet
 corresponding-source and notice requirements before redistributing binaries.
-The recipe uses signed Debian archives and a checksum-pinned keyring. The ISO
-itself is unsigned. Archive updates and timestamps can change build hashes.
+The recipe uses signed Debian archives and a checksum-pinned keyring. The ISO and
+QCOW2 images are unsigned. Archive updates and timestamps can change build hashes.

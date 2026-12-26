@@ -21,7 +21,11 @@ def stdio(protocol):
         print(json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": fields}), flush=True)
 
     init = request("initialize")
-    if protocol == "acp":
+    if protocol == "missing":
+        reply(init, protocolVersion="2025-06-18")
+    elif protocol == "null":
+        reply(init, protocolVersion="2025-06-18", capabilities={"tools": None})
+    elif protocol == "acp":
         if init["params"]["protocolVersion"] != 1:
             raise ValueError("wrong ACP version")
         reply(init, protocolVersion=1, agentCapabilities={}, authMethods=[])
@@ -42,6 +46,15 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b'{"name":"local","supportedInterfaces":[{"url":"http://localhost/"}]}')
 
 
+class Redirect(Handler):
+    def do_GET(self):
+        if self.path == "/elsewhere":
+            return self.send_error(500)
+        self.send_response(302)
+        self.send_header("Location", "/elsewhere")
+        self.end_headers()
+
+
 class Protocols(unittest.TestCase):
     def probe(self, *args):
         return json.loads(subprocess.check_output(["saos-probe", *args], timeout=75))
@@ -49,6 +62,24 @@ class Protocols(unittest.TestCase):
     def test_mcp(self):
         result = self.probe("mcp", sys.executable, __file__, "fixture", "mcp")
         self.assertEqual(result["tools"][0]["name"], "check")
+
+    def test_invalid_capabilities(self):
+        for mode in ("missing", "null"):
+            result = subprocess.run(["saos-probe", "mcp", sys.executable, __file__, "fixture", mode],
+                                    capture_output=True, timeout=75)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"invalid MCP", result.stderr)
+
+    def test_agent_card_redirect(self):
+        with HTTPServer(("127.0.0.1", 0), Redirect) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                result = subprocess.run(["saos-probe", "a2a", f"http://127.0.0.1:{server.server_port}"],
+                                        capture_output=True, timeout=75)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"redirected agent card refused", result.stderr)
+            finally:
+                server.shutdown()
 
     def test_separator(self):
         result = self.probe("mcp", "--", sys.executable, __file__, "fixture", "mcp")
