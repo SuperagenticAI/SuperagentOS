@@ -27,7 +27,7 @@
 <text x="199.4" y="231" font-size="20" fill="#cc62fa">/</text>
 <text x="211.4" y="231" font-size="20" fill="#ff5b56">\</text>
 <text x="355.9" y="231" font-size="20" fill="#ffffff" font-weight="bold">SuperagentOS</text>
-<text x="524.4" y="231" font-size="20" fill="#e7e2ec">0.6.0  /  x86_64</text>
+<text x="524.4" y="231" font-size="20" fill="#e7e2ec">0.6.0<tspan x="608.7">/</tspan><tspan x="644.8">x86_64</tspan></text>
 <text x="187.3" y="257" font-size="20" fill="#cc62fa">/</text>
 <text x="223.4" y="257" font-size="20" fill="#ff5b56">\</text>
 <text x="355.9" y="257" font-size="20" fill="#e7e2ec">The Agent Operating System for Recursive Intelligence.</text>
@@ -36,15 +36,19 @@
 <text x="163.2" y="309" font-size="20" fill="#cc62fa">/ /</text>
 <text x="223.4" y="309" font-size="20" fill="#ff5b56">\</text>
 <text x="247.5" y="309" font-size="20" fill="#ffcb55">\</text>
-<text x="355.9" y="309" font-size="20" fill="#e7e2ec">superagentos  /  IPv4  192.0.2.14</text>
+<text x="355.9" y="309" font-size="20" fill="#e7e2ec">superagentos<tspan x="524.4">/</tspan><tspan x="560.6">IPv4</tspan><tspan x="632.8">192.0.2.14</tspan></text>
 <text x="175.3" y="335" font-size="20" fill="#cc62fa">/__</text>
 <text x="211.4" y="335" font-size="20" fill="#ff5b56">__</text>
 <text x="235.5" y="335" font-size="20" fill="#ffcb55">__\</text>
 <text x="355.9" y="335" font-size="20" fill="#e7e2ec">ssh agent@192.0.2.14</text>
-<text x="139.2" y="387" font-size="20" fill="#e7e2ec">SSH only    Use your enrolled Ed25519 key from another computer.</text>
-<text x="139.2" y="413" font-size="20" fill="#e7e2ec">Enrollment  Boot the installer with agent.pub on SAOS_SEED.</text>
-<text x="139.2" y="439" font-size="20" fill="#e7e2ec">Trust       Check the host fingerprint before connecting.</text>
-<text x="139.2" y="491" font-size="20" fill="#e7e2ec">Ed25519     SHA256:QWhmq3+UVUUrmfwDpwCi+kXqD5ZkfBkV3i+H32QfZMA</text>
+<text x="139.2" y="387" font-size="20" fill="#e7e2ec">SSH only</text>
+<text x="283.6" y="387" font-size="20" fill="#e7e2ec">Use your enrolled Ed25519 key from another computer.</text>
+<text x="139.2" y="413" font-size="20" fill="#e7e2ec">Enrollment</text>
+<text x="283.6" y="413" font-size="20" fill="#e7e2ec">Boot the installer with agent.pub on SAOS_SEED.</text>
+<text x="139.2" y="439" font-size="20" fill="#e7e2ec">Trust</text>
+<text x="283.6" y="439" font-size="20" fill="#e7e2ec">Check the host fingerprint before connecting.</text>
+<text x="139.2" y="491" font-size="20" fill="#e7e2ec">Ed25519</text>
+<text x="283.6" y="491" font-size="20" fill="#e7e2ec">SHA256:QWhmq3+UVUUrmfwDpwCi+kXqD5ZkfBkV3i+H32QfZMA</text>
 </g>
 <rect x="50" y="561" width="1100" height="373" rx="14" fill="#090810" stroke="#393046"/>
 <path d="M50 616h1100" stroke="#30283C"/>
@@ -53,7 +57,7 @@
 <g font-family="DejaVu Sans Mono, monospace" xml:space="preserve">
 <text x="199.4" y="662" font-size="20" fill="#ff5faf">▄██▄</text>
 <text x="367.9" y="662" font-size="20" fill="#ffffff" font-weight="bold">SuperagentOS</text>
-<text x="536.5" y="662" font-size="20" fill="#e7e2ec">0.6.0  /  System</text>
+<text x="536.5" y="662" font-size="20" fill="#e7e2ec">0.6.0<tspan x="620.8">/</tspan><tspan x="656.9">System</tspan></text>
 <text x="187.3" y="685" font-size="20" fill="#ff5faf">▄█▀</text>
 <text x="223.4" y="685" font-size="20" fill="#ff5f5f">▀█▄</text>
 <text x="367.9" y="685" font-size="20" fill="#e7e2ec">The Agent Operating System for Recursive Intelligence.</text>
@@ -74,7 +78,8 @@
 <text x="271.6" y="777" font-size="20" fill="#ffaf00">▀█▄</text>
 <text x="367.9" y="777" font-size="20" fill="#ffffff" font-weight="bold">cd /work</text>
 <text x="608.7" y="777" font-size="20" fill="#e7e2ec">Open Agent Space</text>
-<text x="139.2" y="800" font-size="20" fill="#af5fff">▀  ▄█▀</text>
+<text x="139.2" y="800" font-size="20" fill="#af5fff">▀</text>
+<text x="175.3" y="800" font-size="20" fill="#af5fff">▄█▀</text>
 <text x="235.5" y="800" font-size="20" fill="#ff5faf">▀▀</text>
 <text x="283.6" y="800" font-size="20" fill="#ffaf00">▀█▄</text>
 <text x="367.9" y="800" font-size="20" fill="#ffffff" font-weight="bold">saos ready --json</text>

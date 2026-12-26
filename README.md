@@ -3,7 +3,7 @@
 <p align="center">
   <a href="docs/quickstart.md"><strong>Start a VM</strong></a> &nbsp; · &nbsp;
   <a href="#documentation">Documentation</a> &nbsp; · &nbsp;
-  <a href="docs/why.md">Why SuperagentOS</a> &nbsp; · &nbsp;
+  <a href="docs/architecture.md">Architecture</a> &nbsp; · &nbsp;
   <a href="docs/benchmarks.md">Benchmarks</a> &nbsp; · &nbsp;
   <a href="https://github.com/SuperagenticAI/SuperagentOS/releases">Releases</a>
 </p>
@@ -25,7 +25,7 @@ are separate. [See the five trials](docs/benchmarks.md).
 ![The optional saos setup terminal showing five unchecked clients and ACP search](docs/brand/setup-terminal.png)
 
 Use an external agent over SSH immediately or choose clients with `saos setup`.
-[Read the founder story](docs/why.md) · [Run SuperQode](docs/agents.md#use-superqode-in-a-dedicated-vm)
+[Run SuperQode](docs/agents.md#use-superqode-in-a-dedicated-vm)
 
 ## Why a dedicated OS?
 
@@ -150,7 +150,7 @@ the submitted artifact, image and test suite.
 
 | I want to | Guide |
 | :--- | :--- |
-| Learn the design | [Founder story](docs/why.md) · [Architecture](docs/architecture.md) · [Benchmarks](docs/benchmarks.md) |
+| Learn the design | [Architecture](docs/architecture.md) · [Benchmarks](docs/benchmarks.md) |
 | Boot a machine | [Linux VM](docs/quickstart.md) · [Hardware checklist](docs/hardware.md) · [Installer](docs/installation.md) |
 | Manage a persistent machine | [VM lifecycle](docs/vm.md) · [Troubleshooting](docs/troubleshooting.md) |
 | Inspect output or recover a project | [Commands and checkpoints](docs/primitives.md) · [CLI reference](docs/cli.md) |

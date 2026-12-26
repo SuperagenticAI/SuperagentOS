@@ -16,7 +16,7 @@ SuperagentOS 0.6.0 &nbsp; / &nbsp; AMD64 + ARM64
 
 Give a coding agent root access on its own Linux machine. If a task is interrupted, the agent can resume after reboot and reuse the work it already finished.
 
-[Start a Linux VM](quickstart.md) [Why SuperagentOS](why.md)
+[Start a Linux VM](quickstart.md) [See the architecture](architecture.md)
 
 </div>
 <div class="sa-shell" markdown="1">
