@@ -17,6 +17,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib/superagentos"))
     import execution
+    import interfaces
     import request
     import workspaces
     import memory
@@ -28,13 +29,15 @@ def main():
     memory.configure(commands.add_parser("memory", help="persistent notes with source hashes"))
     tasks.configure(commands.add_parser("task", help="recursive tasks with a bounded worker pool"))
     execution.configure(commands)
+    interfaces.configure(commands)
     request.configure(commands)
     workspaces.configure(commands)
     args = parser.parse_args()
     handlers = {"memory": memory.memory, "task": tasks.task,
                 "workspace": workspaces.handle, "checkpoint": workspaces.handle,
                 "exec": execution.execute, "output": execution.output, "trace": execution.export,
-                "request": request.handle}
+                "request": request.handle, "context": interfaces.read_context,
+                "mcp": interfaces.mcp, "api": interfaces.api}
     if args.command in handlers:
         os.umask(0o077)
         try:

@@ -95,6 +95,18 @@ on separate inputs. All four cases must fail. The script checks the public recei
 fields, the private evidence, exit codes and suppression of guest stderr.
 Both fixtures are public. This test uses no production suite or CI credentials.
 
+## Recursive build and service recovery
+
+The VM smoke test copies only the [external example](invoicing.md) to the
+builder, retrieves the resulting single executable, checks the transfer hash
+and runs a paired output and restore probe. The ISO smoke test resumes a
+partially completed task after a real reboot. Repeating its finished child
+would fail. The controller verifies the submitted executable on a separate
+disposable overlay. It signs the evidence using a disposable key and checks
+that signature before uploading the example separately from the media.
+Run `make service-smoke` to exercise a small standalone public fixture,
+or set `INVOICE_CANDIDATE` to the builder's file to run the invoicing suite.
+
 ## Optional client checks
 
 For an additional offline test, set `CLIENTS_ARCHIVE` to a trusted, architecture-

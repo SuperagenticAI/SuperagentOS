@@ -17,6 +17,7 @@ rootfs/usr/local/bin/saos
 rootfs/usr/local/bin/saos-probe
 rootfs/usr/local/lib/superagentos/enroll
 rootfs/usr/local/lib/superagentos/execution.py
+rootfs/usr/local/lib/superagentos/interfaces.py
 rootfs/usr/local/lib/superagentos/memory.py
 rootfs/usr/local/lib/superagentos/request.py
 rootfs/usr/local/lib/superagentos/state.py

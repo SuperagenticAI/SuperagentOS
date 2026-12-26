@@ -158,6 +158,7 @@ cat /etc/machine-id > machine
 if sudo -n sa-install /dev/vda; then exit 1; fi
 INSTALLED
 guest 'cat > /work/worker && chmod 700 /work/worker' < examples/sum-worker.py
+guest 'cat > /work/resume.py && chmod 700 /work/resume.py' < tests/resume-worker.py
 guest 'bash -seuo pipefail' <<'TASK'
 cd /work
 saos exec --inline 2 -- bash -c 'echo execution-test' > execution.json
@@ -165,6 +166,12 @@ jq -e '.exit_code == 0 and .inline_truncated' execution.json
 saos task run '1 100' --worker ./worker --max-depth 2 > run.json
 jq -e '.result == "5050" and .status == "completed"' run.json
 saos memory put sum --tag invoice --source result < run.json
+cat /proc/sys/kernel/random/boot_id > resume.boot
+rc=0
+saos task run test --jobs 1 --worker ./resume.py > resume.json || rc=$?
+test "$rc" = 1
+jq -e '.status == "failed"' resume.json
+saos-probe mcp -- saos mcp serve | jq -e '.tools | length == 4'
 TASK
 guest "cat > /work/protocols.py && python3 /work/protocols.py -v" < tests/protocols.py
 if [[ -n ${CODEX_ARCHIVE:-} ]]; then
@@ -178,6 +185,8 @@ guest 'bash -seuo pipefail' <<'REBOOT'
 saos info | jq -e '.live == false and .passwordless_root'
 cmp /work/machine /etc/machine-id
 cd /work
+saos task resume "$(jq -r .run resume.json)" | jq -e '.result == "saved resumed"'
+echo "PASS resumable task crossed a real VM reboot"
 action=$(jq -r .run execution.json)
 saos output "$action" | jq -e '.data == "execution-test\n"'
 saos trace export "$action" | jq -se '.[-1].event == "exec.end"'

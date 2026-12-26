@@ -46,6 +46,20 @@ PY
 }
 
 start large first --disk-gib 20
+# Only the external worker and driver travel to the builder.
+tar -C examples -cf - invoice-worker.py invoice-build.sh | \
+    "$launcher" ssh large bash -c 'mkdir -p /work/demo && cd /work/demo && tar xf - && bash invoice-build.sh' > "$tmp/invoice.json"
+"$launcher" ssh large cat /work/invoice-demo/candidate > "out/$name.candidate"
+python3 - "$tmp/invoice.json" "out/$name.candidate" <<'INVOICE'
+import hashlib, json, sys
+from pathlib import Path
+result = json.loads(Path(sys.argv[1]).read_bytes())
+assert result["status"] == "completed"
+assert result["artifacts"][0]["sha256"] == hashlib.sha256(Path(sys.argv[2]).read_bytes()).hexdigest()
+print("PASS recursive external worker produced invoice executable")
+INVOICE
+"$launcher" ssh large python3 - --repeat 1 < bench/axbench.py > "out/$name.axbench.json"
+echo "PASS AXBench log retrieval and checkpoint recovery"
 "$launcher" ssh large touch /work/persisted
 "$launcher" down large
 start small second --network restricted

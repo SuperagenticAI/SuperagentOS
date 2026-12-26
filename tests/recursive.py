@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Durability, worker budgets and task-scoped branch checks."""
+
+from pathlib import Path
+import unittest
+
+from primitives import Case
+
+
+class Recursive(Case):
+    def script(self, name, code):
+        path = self.path / name
+        path.write_text("#!/usr/bin/env python3\nimport json,sys\nfrom pathlib import Path\n"
+                        "r=json.load(sys.stdin)\n" + code)
+        path.chmod(0o700)
+        return path
+
+    def test_resume(self):
+        worker = self.script("worker", """
+if r["phase"] == "join":
+    print(json.dumps({"result":"".join(c["result"] for c in r["children"])}))
+elif r["depth"] == 0:
+    print(json.dumps({"children":["one","two"]}))
+else:
+    path = Path(r["goal"])
+    if path.exists() and r["goal"]=="one": sys.exit(5)
+    if not path.exists():
+        path.touch()
+        if r["goal"]=="two": sys.exit(1)
+    print(json.dumps({"result":r["goal"]}))
+""")
+        start = self.invoke("task", "run", "test", "--worker", worker, "--jobs", "1", code=1)
+        run = start["run"]
+        self.assertEqual(self.invoke("task", "resume", run)["result"], "onetwo")
+        self.assertEqual(self.invoke("task", "show", run)["attempt"], 2)
+        self.invoke("task", "resume", run, code=2)
+        self.assertIn("task.end", self.call("trace", "export", run))
+
+    def test_worker_change(self):
+        worker = self.script("x", "sys.exit(1)")
+        run = self.invoke("task", "run", "test", "--worker", worker, code=1)["run"]
+        worker.write_text("invalid")
+        self.assertIn("changed", self.invoke("task", "resume", run, code=2)["error"])
+
+    def test_roles_and_artifacts(self):
+        root = self.script("root", """
+if r["phase"] == "join":
+    assert not Path("blob").exists()
+    paths=[Path(c["artifacts"][0]["path"]) for c in r["children"]]
+    assert [p.read_bytes()[:1] for p in paths]==[b'a',b'b']
+    print(json.dumps({"result":"ok"}))
+else:
+    print(json.dumps({"children":[{"role":"writer","goal":g} for g in ["a","b"]]}))
+""")
+        leaf = self.script("child", """
+assert r["role"]=="writer" and not Path("blob").exists()
+Path("blob").write_text(r["goal"]*100000)
+print(json.dumps({"result":"created","artifacts":["blob"]}))
+""")
+        self.invoke("workspace", "create", "proj")
+        result = self.invoke("task", "run", "create", "--worker", root, "--workspace", "proj",
+                             "--role", f"writer={leaf}")
+        self.assertEqual(result["result"], "ok")
+        tree = self.invoke("task", "show", result["run"])["tasks"]
+        self.assertNotEqual(tree["0.0"]["workspace"], tree["0.1"]["workspace"])
+        self.assertEqual(tree["0.1"]["artifacts"][0]["size"], 100000)
+
+    def test_collect(self):
+        worker = self.script("w", """
+if r["phase"]=="join":
+    assert "error" in r["children"][0]
+    print(json.dumps({"result":"collected"}))
+elif r["depth"]: sys.exit(3)
+else: print(json.dumps({"children":["bad"]}))
+""")
+        result = self.invoke("task", "run", "job", "--worker", worker, "--failure", "collect")
+        self.assertEqual(result["result"], "collected")
+        self.assertEqual(result["failed_tasks"], ["0.0"])
+        self.assertEqual(self.invoke("task", "show", result["run"])["tasks"]["0.0"]["status"], "failed")
+
+    def test_reject_external_artifact(self):
+        worker = self.script("w", """print(json.dumps({"result":"x","artifacts":["../w"]}))""")
+        self.invoke("workspace", "create", "proj")
+        self.invoke("task", "run", "test", "--worker", worker, "--workspace", "proj", code=1)
+
+
+if __name__ == "__main__":
+    unittest.main()

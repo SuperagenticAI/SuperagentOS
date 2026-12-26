@@ -28,7 +28,7 @@ A worker completing a task says nothing about independent QA.
 
 ### Connect an agent
 
-Supply one trusted executable path. A wrapper can use the request to select
+Supply one default trusted executable and optional named roles. A wrapper can use the request to select
 different roles, tools or model providers. The OS starts that executable
 directly for each invocation and passes a single JSON object on stdin.
 
@@ -38,7 +38,7 @@ directly for each invocation and passes a single JSON object on stdin.
 
 Return a single JSON object on stdout, either a final string result or an
 ordered list of child goals. Send logs to stderr. The worker controls the
-decomposition. The supervisor only launches the executable selected by the
+decomposition. The supervisor only launches executables selected by the
 operator, even when a child goal contains shell syntax.
 
 ```json
@@ -70,7 +70,7 @@ the wrapper. Never interpolate them into a shell command.
 | Goal length | | 1–4096 characters |
 | Worker response | | Up to 64 KiB |
 
-A failed child, invalid reply, timeout or budget violation fails the whole run.
+By default a failed child, invalid reply, timeout or budget violation fails the run.
 The supervisor stops outstanding process groups. These limits regulate ordinary
 cooperating workers. A privileged agent could start its own processes or new
 runs. Enforce hard spending and isolation limits outside the machine.
@@ -107,9 +107,42 @@ SQLite notes and task records live under `~/.local/state/superagentos/` on the i
 filesystem, or under `SAOS_STATE_DIR` if set. Files are account-private and
 mutable by the operator and root. Memory values and task traces are independent.
 See [the CLI guide](primitives.md) for search, expiration, Git and migration.
-Forgetting a note leaves task records intact. Export a trace with
-`saos task show RUN_ID > trace.json`. Remove a finished task's JSON file to
-delete its local trace. The trace retains the tree, status, goals, limits,
-results and timestamps. It does not record shell sessions or model reasoning.
-Hard shutdown can leave an unfinished record marked running. This alpha retains
-snapshots across reboot and does not automatically resume interrupted work.
+Forgetting a note leaves task records intact. Old JSON tasks can still be shown.
+New runs use SQLite WAL with separate rows per node. Use `saos task show ID`
+for the tree and `saos trace export ID` for JSONL lifecycle events without
+goals or result payloads. Local traces are mutable. Keep independent evidence
+on the controller.
+
+## Roles, branches and resuming
+
+Use `--role reviewer=/absolute/path` to register another executable.
+A worker may return a child such as `{"goal":"check totals","role":"reviewer"}`.
+An unspecified role inherits its parent's role. The role must be in the
+operator-supplied mapping. The role, task ID and current workspace path are
+passed to the worker. Add `--call-timeout SECONDS` for an individual invocation
+deadline. With `--failure collect`, the parent may inspect child error strings.
+The receipt lists failed tasks even if the parent returns a completed result.
+
+`--workspace NAME` runs the root inside a named project. Every delegation
+saves the parent and forks one branch per child. Use `--overlay` for OverlayFS
+branches on the installed system, or allow ordinary independent copies.
+Branches stay on disk for inspection. Writes are not merged automatically.
+Without a named project, invocations share the original working directory.
+
+For large outputs return `{"result":"ready","artifacts":["build/output"]}`.
+Paths must resolve to regular files in the node's directory tree. Each node
+can return up to eight files of up to 64 MiB each. The supervisor keeps a
+copy and supplies a path, size and digest to the parent. Read only the
+relevant slice with `saos context read FILE --offset 1048576 --limit 4096`.
+Add `--base64` for binary data. Workers can combine slices with ordinary
+Python code and further subcalls. The machine runs no model loop.
+
+After a failed run or reboot, explicitly invoke `saos task resume ID`.
+A nonblocking lock excludes concurrent supervisors. Completed nodes are
+reused and unfinished calls can run again. Worker and saved artifact hashes
+are checked. The operator must preserve the paths, workspace root and state
+directory. A changed external dependency, configuration file or interpreter
+can still alter behavior. A retry receives a fresh deadline, optionally set
+with `--timeout`. Use idempotent workers. Stop leftover processes before
+resuming after a forced supervisor exit. The OS cannot roll back external
+side effects or promise exactly-once calls.

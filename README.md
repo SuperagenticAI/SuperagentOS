@@ -53,10 +53,12 @@ files. The [launcher guide](docs/vm.md) covers storage, trust and recovery.
 - **[The host broker](docs/broker.md)** can inject a bearer token for an
   approved HTTPS operation from a restricted VM.
 
+- **[MCP, HTTP and A2A](docs/interfaces.md)** expose a small set of opt-in,
+  local machine operations. The CLI works without starting a server.
 - **[Persistent memory](docs/experience.md)** stores notes on the installed
   filesystem and detects changes to the files they depend on.
 - **[Recursive tasks](docs/experience.md)** let an operator-selected executable
-  delegate work, process child results and leave an inspectable task tree.
+  delegate work, fork projects, pass file references and resume across reboots.
 - **[Independent verification](docs/verification.md)** tests a submitted CLI
   program or HTTP service in a fresh VM. The QA operator owns the test suite, expectations,
   comparison and signed evidence on a separate machine. The builder receives a verdict.
@@ -65,6 +67,11 @@ files. The [launcher guide](docs/vm.md) covers storage, trust and recovery.
 
 A task marked completed has finished execution. Only the external QA controller
 can issue a trusted verification result for the exact artifact.
+
+See the [six-task invoicing example](docs/invoicing.md) for a complete
+build, independent verification and measurement workflow. The external
+worker is deterministic. The [engineering milestones](docs/milestones.md)
+define the trust boundaries and validation criteria.
 
 ## Build and test
 

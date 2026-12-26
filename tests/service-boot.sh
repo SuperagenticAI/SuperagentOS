@@ -19,11 +19,16 @@ cat > "$tmp/suite.json" <<'JSON'
   {"path":"/value","status":200,"json":{"cents":1700}}
 ]}
 JSON
-sha=$(sha256sum tests/service-fixture.py | cut -d' ' -f1)
+program=tests/service-fixture.py
+if [[ -n ${INVOICE_CANDIDATE:-} ]]; then
+    program=$INVOICE_CANDIDATE
+    cp tests/invoice-suite.json "$tmp/suite.json"
+fi
+sha=$(sha256sum "$program" | cut -d' ' -f1)
 suite=$(sha256sum "$tmp/suite.json" | cut -d' ' -f1)
 rc=0
 python3 -I tools/qa.py --arch "$arch" --image "$image" --image-sha256 "$image_sha" \
-    --artifact tests/service-fixture.py --sha256 "$sha" --suite "$tmp/suite.json" \
+    --artifact "$program" --sha256 "$sha" --suite "$tmp/suite.json" \
     --evidence "$tmp/evidence" --sign-key "$tmp/controller" --topic fixture > "$tmp/public" || rc=$?
 if ((rc)); then
     # Only this public fixture may display evidence in build logs.
@@ -33,4 +38,13 @@ fi
 python3 -I tools/evidence.py "$tmp/evidence/"*.intoto.json --public-key "$tmp/controller.pub" \
     --image-sha256 "$image_sha" --sha256 "$sha" --suite-sha256 "$suite" \
     --receipt "$(python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])' < "$tmp/public")"
+if [[ -n ${INVOICE_CANDIDATE:-} ]]; then
+    # Only these public contract checks use a disposable signing key.
+    mkdir -p "out/public-$arch"
+    cp "$tmp/controller.pub" "$tmp/public" "$tmp/evidence/"*.intoto.json* "out/public-$arch/"
+    cp "$program" "out/public-$arch/invoice.py"
+    cp "$tmp/suite.json" "out/public-$arch/suite.json"
+    printf '%s  disk.qcow2\n' "$image_sha" > "out/public-$arch/image.sha256"
+    echo "PASS invoicing example verified independently $sha"
+fi
 echo "PASS HTTP holdouts, crash, VM reboot, state, signed evidence"

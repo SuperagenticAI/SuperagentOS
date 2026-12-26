@@ -5,7 +5,8 @@ import argparse
 import asyncio
 import json
 import os
-import re
+import fcntl
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -13,13 +14,14 @@ import time
 import uuid
 from pathlib import Path
 
-from state import save, state_dir
+import workspaces
+from state import database, digest, event, identifier, name, state_dir
 
 
 MAX_REPLY = 64 * 1024
 
 
-async def invoke(worker, request):
+async def invoke(worker, request, cwd):
     """One invocation, one JSON reply. Never execute a command from a reply."""
     # A join can exceed pipe capacity. A private input file avoids coupling
     # input delivery to the order in which a worker reads and writes.
@@ -27,7 +29,7 @@ async def invoke(worker, request):
         data.write(json.dumps(request).encode() + b"\n")
         data.seek(0)
         proc = subprocess.Popen([worker], stdin=data, stdout=subprocess.PIPE,
-                                start_new_session=True)
+                                start_new_session=True, cwd=cwd)
     transport = None
     try:
         reader = asyncio.StreamReader()
@@ -67,95 +69,237 @@ def valid_goal(value):
     return isinstance(value, str) and value.strip() and len(value) <= 4096
 
 
+def setup(db):
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, meta TEXT);
+        CREATE TABLE IF NOT EXISTS nodes(run TEXT, id TEXT, data TEXT,
+            PRIMARY KEY(run,id), FOREIGN KEY(run) REFERENCES runs(id));
+    """)
+
+
+def load(db, run):
+    row = db.execute("SELECT meta FROM runs WHERE id=?", (identifier(run),)).fetchone()
+    if row is None:
+        raise ValueError("unknown resumable run")
+    meta = json.loads(row[0])
+    nodes = {i: json.loads(data) for i, data in db.execute(
+        "SELECT id,data FROM nodes WHERE run=?", (run,))}
+    return meta, nodes
+
+
+def workers(args):
+    roles = {"default": args.worker}
+    for item in args.role:
+        key, path = item.split("=", 1)
+        if name(key) in roles:
+            raise ValueError("duplicate worker role")
+        roles[key] = Path(path)
+    return {key: dict(path=str(path.resolve(strict=True)), sha256=digest(path))
+            for key, path in roles.items()}
+
+
+def collect(files, cwd, run, task):
+    if not isinstance(files, list) or len(files) > 8:
+        raise ValueError("expected up to 8 artifact references")
+    result = []
+    for item in files:
+        if not isinstance(item, str) or not item or Path(item).is_absolute():
+            raise ValueError("expected a relative artifact path")
+        source = (cwd / item).resolve(strict=True)
+        if not source.is_relative_to(cwd) or not source.is_file():
+            raise ValueError("artifact outside workspace")
+        size = source.stat().st_size
+        if size > 64 * 1024**2:
+            raise ValueError("artifact exceeds 64 MiB")
+        dest = state_dir("artifacts") / run / task / uuid.uuid4().hex
+        dest.mkdir(mode=0o700, parents=True)
+        path = dest / source.name
+        shutil.copyfile(source, path)
+        result.append(dict(file=item, path=str(path), size=path.stat().st_size, sha256=digest(path)))
+    return result
+
+
 class Run:
-    def __init__(self, args):
-        self.args = args
-        self.slots = asyncio.Semaphore(args.jobs)
-        self.id = uuid.uuid4().hex
-        self.path = state_dir("tasks") / (self.id + ".json")
-        self.nodes = {}
-        self.record = dict(run=self.id, started=int(time.time()), status="running",
-                           worker=str(args.worker), tasks=self.nodes,
-                           limits=dict(jobs=args.jobs, tasks=args.max_tasks,
-                                       depth=args.max_depth, seconds=args.timeout))
+    def __init__(self, db, args):
+        self.db = db
+        if args.action == "run":
+            if not valid_goal(args.goal):
+                raise ValueError("expected a goal of 1 to 4096 characters")
+            if args.workspace:
+                workspaces.workspace(args.workspace)
+            elif args.overlay:
+                raise ValueError("overlay branches require a named workspace")
+            self.id = uuid.uuid4().hex
+            self.nodes = {"0": dict(goal=args.goal, status="queued", role="default",
+                                    workspace=args.workspace)}
+            self.record = dict(run=self.id, started=int(time.time()), workers=workers(args),
+                               cwd=str(Path.cwd()), overlay=args.overlay, failure=args.failure,
+                               limits=dict(jobs=args.jobs, tasks=args.max_tasks, depth=args.max_depth,
+                                           seconds=args.timeout, call_seconds=args.call_timeout))
+        else:
+            self.id = identifier(args.run)
+            self.record, self.nodes = load(db, self.id)
+            if self.record["status"] == "completed":
+                raise ValueError("already completed")
+            if args.timeout:
+                self.record["limits"]["seconds"] = args.timeout
+            for role in self.record["workers"].values():
+                if digest(Path(role["path"])) != role["sha256"]:
+                    raise ValueError("worker changed since original run")
+            for node in self.nodes.values():
+                for item in node.get("artifacts", []):
+                    if digest(Path(item["path"])) != item["sha256"]:
+                        raise ValueError("saved artifact changed")
+        self.limits = self.record["limits"]
+        self.slots = asyncio.Semaphore(self.limits["jobs"])
 
-    def enqueue(self, name, goal):
-        self.nodes[name] = dict(goal=goal, status="queued")
+    def commit(self, *tasks, meta=False):
+        with self.db:
+            if meta:
+                self.db.execute("INSERT INTO runs VALUES(?,?) ON CONFLICT(id) DO UPDATE "
+                                "SET meta=excluded.meta", (self.id, json.dumps(self.record)))
+            self.db.executemany("INSERT OR REPLACE INTO nodes VALUES(?,?,?)",
+                                [(self.id, key, json.dumps(self.nodes[key])) for key in tasks])
+        for key in tasks:
+            event(self.id, "task.node", task=key, status=self.nodes[key]["status"])
 
-    async def execute(self, name):
-        node = self.nodes[name]
-        depth = name.count(".")
-        request = dict(run=self.id, task=name, goal=node["goal"], depth=depth,
-                       max_depth=self.args.max_depth, phase="work")
+    def delegate(self, key, children):
+        parent = self.nodes[key]
+        if not isinstance(children, list) or not children:
+            raise ValueError("expected a nonempty delegation")
+        if key.count(".") >= self.limits["depth"] or len(self.nodes) + len(children) > self.limits["tasks"]:
+            raise ValueError("delegation budget exceeded")
+        planned = {}
+        for i, child in enumerate(children):
+            if isinstance(child, str):
+                child = {"goal": child}
+            if (not isinstance(child, dict) or not child.keys() <= {"goal", "role"}
+                    or not valid_goal(child.get("goal"))):
+                raise ValueError("invalid child goal")
+            role = child.get("role", parent["role"])
+            if not isinstance(role, str) or role not in self.record["workers"]:
+                raise ValueError("unknown role")
+            planned[f"{key}.{i}"] = dict(goal=child["goal"], status="queued", role=role,
+                                         workspace=None)
+        if parent["workspace"]:
+            label = "task-" + uuid.uuid4().hex
+            workspaces.checkpoint(parent["workspace"], label)
+            for task, node in planned.items():
+                dest = label + "-" + task
+                workspaces.fork(parent["workspace"], label, dest, self.record["overlay"])
+                node["workspace"] = dest
+        self.nodes.update(planned)
+        parent.update(status="waiting", children=list(planned))
+        self.commit(key, *planned)
+
+    async def execute(self, key):
+        node = self.nodes[key]
+        if node["status"] != "completed":
+            try:
+                await self.work(key, node)
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                if key == "0" or self.record["failure"] != "collect":
+                    raise
+                node.update(status="failed", error=str(exc) or "deadline exceeded")
+                self.commit(key)
+                return dict(task=key, goal=node["goal"], error=node["error"])
+        result = dict(task=key, goal=node["goal"], result=node["result"])
+        if node.get("artifacts"):
+            result["artifacts"] = node["artifacts"]
+        return result
+
+    async def work(self, key, node):
+        request = dict(run=self.id, task=key, goal=node["goal"], role=node["role"],
+                       depth=key.count("."), max_depth=self.limits["depth"])
         while True:
+            if "children" in node:
+                results = await asyncio.gather(*(self.execute(k) for k in node["children"]))
+                request.update(phase="join", children=results)
+            else:
+                request.update(phase="work")
             async with self.slots:
+                project = node["workspace"]
+                if project and workspaces.branch(project).exists() and not workspaces.slot(project).is_mount():
+                    with workspaces.lock():
+                        workspaces.mount(project)
+                cwd = workspaces.workspace(project) if project else Path(self.record["cwd"])
+                request.update(workspace=str(cwd))
                 node.update(status=request["phase"], updated=int(time.time()))
-                save(self.path, self.record)
-                reply = await invoke(self.args.worker, request)
-            if reply.keys() == {"result"} and isinstance(reply["result"], str):
-                node.update(status="completed", result=reply["result"], updated=int(time.time()))
-                save(self.path, self.record)
-                return dict(task=name, goal=node["goal"], result=node["result"])
-
-            children = reply.get("children")
-            if (request["phase"] != "work" or reply.keys() != {"children"}
-                    or not isinstance(children, list) or not children
-                    or not all(valid_goal(g) for g in children)):
+                self.commit(key)
+                worker = self.record["workers"][node["role"]]["path"]
+                async with asyncio.timeout(self.limits["call_seconds"]):
+                    reply = await invoke(worker, request, cwd)
+            if reply.keys() <= {"result", "artifacts"} and isinstance(reply.get("result"), str):
+                artifacts = collect(reply.get("artifacts", []), cwd, self.id, key)
+                node.update(status="completed", result=reply["result"], artifacts=artifacts,
+                            updated=int(time.time()))
+                node.pop("error", None)
+                self.commit(key)
+                return
+            if request["phase"] != "work" or reply.keys() != {"children"}:
                 raise ValueError("expected a result or a single nonempty delegation")
-            # Reserve the entire batch before yielding to another branch.
-            if depth >= self.args.max_depth or len(self.nodes) + len(children) > self.args.max_tasks:
-                raise ValueError("delegation budget exceeded")
-            names = [f"{name}.{i}" for i in range(len(children))]
-            for child, goal in zip(names, children):
-                self.enqueue(child, goal)
-            node.update(status="waiting", children=names)
-            save(self.path, self.record)
-            # A waiting parent never holds a slot needed by its children.
-            results = await asyncio.gather(*(self.execute(child) for child in names))
-            request.update(phase="join", children=results)
+            self.delegate(key, reply["children"])
 
-    async def run(self, goal):
-        self.enqueue("0", goal)
-        async with asyncio.timeout(self.args.timeout):
+    async def run(self):
+        async with asyncio.timeout(self.limits["seconds"]):
             await self.execute("0")
 
-    def finish(self, goal):
+    def finish(self):
+        self.record.pop("error", None)
+        self.record.pop("finished", None)
+        self.record.update(status="running", attempt=self.record.get("attempt", 0) + 1)
+        self.commit("0", meta=True)
+        event(self.id, "task.start", attempt=self.record["attempt"])
         try:
-            asyncio.run(self.run(goal))
-        except (OSError, ValueError, KeyboardInterrupt, subprocess.TimeoutExpired) as exc:
+            asyncio.run(self.run())
+        except (OSError, ValueError, KeyboardInterrupt, subprocess.SubprocessError) as exc:
             for node in self.nodes.values():
-                if node["status"] != "completed":
+                if node["status"] not in ("completed", "failed"):
                     node["status"] = "incomplete"
             error = "deadline exceeded" if isinstance(exc, TimeoutError) else str(exc)
             self.record.update(status="failed", error=error or "interrupted")
         else:
-            self.record.update(status="completed")
+            self.record["status"] = "completed"
         self.record["finished"] = int(time.time())
-        save(self.path, self.record)
+        self.commit(*(k for k, n in self.nodes.items() if n["status"] == "incomplete"), meta=True)
+        event(self.id, "task.end", status=self.record["status"])
         if self.record["status"] == "failed":
             return dict(run=self.id, status="failed", error=self.record["error"]), 1
-        return dict(run=self.id, status="completed", result=self.nodes["0"]["result"]), 0
+        result = dict(run=self.id, status="completed", result=self.nodes["0"]["result"])
+        failed = [key for key, node in self.nodes.items() if node["status"] == "failed"]
+        if failed:
+            result["failed_tasks"] = failed
+        if self.nodes["0"]["artifacts"]:
+            result["artifacts"] = self.nodes["0"]["artifacts"]
+        return result, 0
 
 
 def task(args):
     folder = state_dir("tasks")
-    if args.action == "list":
-        records = []
-        for path in sorted(folder.glob("*.json")):
-            try:
-                record = json.loads(path.read_bytes())
-            except FileNotFoundError:
-                continue
-            records.append({k: record[k] for k in ("run", "started", "status")})
-        return records, 0
-    if args.action == "show":
-        if not re.fullmatch("[0-9a-f]{32}", args.run):
-            raise ValueError("invalid run ID")
-        return json.loads((folder / (args.run + ".json")).read_bytes()), 0
-    if not valid_goal(args.goal):
-        raise ValueError("expected a goal of 1 to 4096 characters")
-    args.worker = args.worker.resolve(strict=True)
-    return Run(args).finish(args.goal)
+    with database("tasks") as db:
+        setup(db)
+        if args.action == "list":
+            records = [json.loads(row[0]) for row in db.execute("SELECT meta FROM runs ORDER BY id")]
+            for path in sorted(folder.glob("*.json")):
+                try:
+                    records.append(json.loads(path.read_bytes()))
+                except FileNotFoundError:
+                    continue
+            return [{k: r[k] for k in ("run", "started", "status")} for r in records], 0
+        if args.action == "show":
+            path = folder / (identifier(args.run) + ".json")
+            if path.exists():
+                return json.loads(path.read_bytes()), 0
+            record, nodes = load(db, args.run)
+            return dict(record, tasks=nodes), 0
+        if args.action == "resume":
+            with (folder / (identifier(args.run)+".lock")).open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return Run(db, args).finish()
+        run = Run(db, args)
+        with (folder / (run.id+".lock")).open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return run.finish()
 
 
 def bounded(low, high):
@@ -171,10 +315,17 @@ def configure(parser):
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("list")
     commands.add_parser("show").add_argument("run")
+    resume = commands.add_parser("resume")
+    resume.add_argument("run")
+    resume.add_argument("--timeout", type=bounded(1, 86400))
     cmd = commands.add_parser("run")
     cmd.add_argument("goal")
-    cmd.add_argument("--worker", type=Path, required=True, help="trusted executable path")
+    cmd.add_argument("--worker", type=Path, required=True)
+    cmd.add_argument("--workspace")
+    cmd.add_argument("--overlay", action="store_true")
+    cmd.add_argument("--role", action="append", default=[], metavar="ROLE=EXECUTABLE")
+    cmd.add_argument("--failure", choices=["stop", "collect"], default="stop")
+    cmd.add_argument("--call-timeout", type=bounded(1, 86400))
     for flag, default, low, high in (("max-depth", 3, 0, 12), ("max-tasks", 16, 1, 128),
                                      ("jobs", 2, 1, 16), ("timeout", 300, 1, 86400)):
-        cmd.add_argument("--" + flag, type=bounded(low, high),
-                         metavar=f"{low}..{high}", default=default)
+        cmd.add_argument("--" + flag, type=bounded(low, high), default=default)

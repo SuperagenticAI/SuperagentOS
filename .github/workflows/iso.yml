@@ -61,7 +61,7 @@ jobs:
           cd out
           name="superagentos-$(cat ../VERSION)-${{ matrix.arch }}"
           cp "$name.sha256" release-digests
-          sha256sum saos-vm-linux.tar.gz "$name.benchmarks.json" >> release-digests
+          sha256sum saos-vm-linux.tar.gz "$name.benchmarks.json" "$name.axbench.json" >> release-digests
           mv -f release-digests "$name.sha256"
       - name: Fetch test-only Codex CLI
         run: |
@@ -82,7 +82,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          make service-smoke 2>&1 | tee out/service-test.log
+          INVOICE_CANDIDATE="out/superagentos-$(cat VERSION)-${{ matrix.arch }}.candidate" make service-smoke 2>&1 | tee out/service-test.log
       - name: Save test diagnostics
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -95,6 +95,12 @@ jobs:
             out/service-test.log
             out/test-*/*.log
           retention-days: 14
+      - name: Save verified public example separately from OS media
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: invoice-example-${{ matrix.arch }}
+          path: out/public-${{ matrix.arch }}/
+          if-no-files-found: error
       - name: Save boot-tested media
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -103,6 +109,7 @@ jobs:
             out/superagentos-*.iso
             out/superagentos-*.qcow2
             out/superagentos-*.benchmarks.json
+            out/superagentos-*.axbench.json
             out/saos-vm-linux.tar.gz
             out/superagentos-*.packages.tsv
             out/superagentos-*.sha256

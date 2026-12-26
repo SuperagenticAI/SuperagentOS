@@ -1,0 +1,13 @@
+{
+  "adapter": "http",
+  "checks": [
+    {"method":"GET","path":"/invoices/i-7","status":404,"json":{}},
+    {"method":"POST","path":"/invoices","body":{"id":"bad","customer":"B","items":[{"quantity":1,"cents":-5}]},"status":400,"json":{}},
+    {"method":"POST","path":"/invoices","body":{"id":"i-7","customer":"A & B","items":[{"quantity":3,"cents":109},{"quantity":2,"cents":101}]},"status":201,"json":{"id":"i-7","customer":"A & B","items":[{"quantity":3,"cents":109},{"quantity":2,"cents":101}],"total_cents":529}},
+    {"method":"POST","path":"/invoices","body":{"id":"i-7","customer":"B","items":[{"quantity":1,"cents":1}]},"status":409,"json":{}},
+    {"action":"crash"},
+    {"path":"/view/i-7","status":200,"text":"<main><h1>A &amp; B</h1><p>Total USD 5.29</p></main>"},
+    {"action":"reboot"},
+    {"path":"/invoices/i-7","status":200,"json":{"id":"i-7","customer":"A & B","items":[{"quantity":3,"cents":109},{"quantity":2,"cents":101}],"total_cents":529}}
+  ]
+}

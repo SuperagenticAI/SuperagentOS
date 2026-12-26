@@ -27,6 +27,8 @@ check:
 	python3 tests/check.py -v
 	python3 tests/experience.py -v
 	python3 tests/primitives.py -v
+	python3 tests/recursive.py -v
+	python3 tests/interfaces.py -v
 	python3 tests/broker.py Broker.test_policy -v
 	python3 tests/verification.py -v
 	python3 tests/template.py -v
