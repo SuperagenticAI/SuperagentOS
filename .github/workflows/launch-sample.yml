@@ -19,6 +19,9 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends xorriso openssh-client qemu-utils ipxe-qemu qemu-system-x86 ovmf acl
+          sudo mkdir -p /run/udev/rules.d
+          echo "KERNEL==\"kvm\", OWNER:=\"$(id -un)\"" | sudo tee /run/udev/rules.d/99-saos-kvm.rules
+          sudo udevadm control --reload-rules
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           test -w /dev/kvm
           qemu-system-x86_64 --version
@@ -33,11 +36,19 @@ jobs:
           unzip -q archive.zip
           sha256sum -c superagentos-0.6.0-amd64.sha256
           tar xzf saos-vm-linux.tar.gz
-      - name: Run five sequential fresh instances and a separate client check
-        run: python3 bench/first_result.py --launcher media/saos-vm --repeat 5 --superqode | tee first-result.json
+      - name: Time five fresh instances on KVM
+        run: python3 bench/first_result.py --launcher media/saos-vm --repeat 5 | tee first-result.json && jq -e 'all(.samples[]; .accelerator == "kvm")' first-result.json
         shell: bash
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: first-result
           path: first-result.json
+          if-no-files-found: error
+      - name: Provision SuperQode in another fresh VM and verify its installation
+        run: python3 bench/first_result.py --launcher media/saos-vm --superqode | tee client.json
+        shell: bash
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: superqode-check
+          path: client.json
           if-no-files-found: error
