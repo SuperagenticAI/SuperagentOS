@@ -27,7 +27,7 @@
 <text x="199.4" y="231" font-size="20" fill="#cc62fa">/</text>
 <text x="211.4" y="231" font-size="20" fill="#ff5b56">\</text>
 <text x="355.9" y="231" font-size="20" fill="#ffffff" font-weight="bold">SuperagentOS</text>
-<text x="524.4" y="231" font-size="20" fill="#e7e2ec">0.6.0-dev  /  x86_64</text>
+<text x="524.4" y="231" font-size="20" fill="#e7e2ec">0.6.0  /  x86_64</text>
 <text x="187.3" y="257" font-size="20" fill="#cc62fa">/</text>
 <text x="223.4" y="257" font-size="20" fill="#ff5b56">\</text>
 <text x="355.9" y="257" font-size="20" fill="#e7e2ec">The Agent Operating System for Recursive Intelligence.</text>
@@ -53,7 +53,7 @@
 <g font-family="DejaVu Sans Mono, monospace" xml:space="preserve">
 <text x="199.4" y="662" font-size="20" fill="#ff5faf">▄██▄</text>
 <text x="367.9" y="662" font-size="20" fill="#ffffff" font-weight="bold">SuperagentOS</text>
-<text x="536.5" y="662" font-size="20" fill="#e7e2ec">0.6.0-dev  /  System</text>
+<text x="536.5" y="662" font-size="20" fill="#e7e2ec">0.6.0  /  System</text>
 <text x="187.3" y="685" font-size="20" fill="#ff5faf">▄█▀</text>
 <text x="223.4" y="685" font-size="20" fill="#ff5f5f">▀█▄</text>
 <text x="367.9" y="685" font-size="20" fill="#e7e2ec">The Agent Operating System for Recursive Intelligence.</text>
@@ -62,25 +62,29 @@
 <text x="163.2" y="731" font-size="20" fill="#af5fff">▄█▀</text>
 <text x="211.4" y="731" font-size="20" fill="#ff5faf">▄▄</text>
 <text x="247.5" y="731" font-size="20" fill="#ff5f5f">▀█▄</text>
-<text x="367.9" y="731" font-size="20" fill="#ffffff" font-weight="bold">cd /work</text>
-<text x="536.5" y="731" font-size="20" fill="#e7e2ec">Open Agent Space</text>
+<text x="367.9" y="731" font-size="20" fill="#ffffff" font-weight="bold">saos setup</text>
+<text x="608.7" y="731" font-size="20" fill="#e7e2ec">Choose optional tools</text>
 <text x="151.2" y="754" font-size="20" fill="#af5fff">▄█▀</text>
 <text x="199.4" y="754" font-size="20" fill="#ff5faf">▄██▄</text>
 <text x="259.6" y="754" font-size="20" fill="#ff5f5f">▀█▄</text>
-<text x="367.9" y="754" font-size="20" fill="#ffffff" font-weight="bold">saos info</text>
-<text x="536.5" y="754" font-size="20" fill="#e7e2ec">Machine details</text>
+<text x="367.9" y="754" font-size="20" fill="#ffffff" font-weight="bold">saos space list</text>
+<text x="608.7" y="754" font-size="20" fill="#e7e2ec">List projects</text>
 <text x="139.2" y="777" font-size="20" fill="#af5fff">▄█▀</text>
 <text x="187.3" y="777" font-size="20" fill="#ff5faf">▄█▀▀█▄</text>
 <text x="271.6" y="777" font-size="20" fill="#ffaf00">▀█▄</text>
-<text x="367.9" y="777" font-size="20" fill="#ffffff" font-weight="bold">saos --help</text>
-<text x="536.5" y="777" font-size="20" fill="#e7e2ec">Available commands</text>
+<text x="367.9" y="777" font-size="20" fill="#ffffff" font-weight="bold">cd /work</text>
+<text x="608.7" y="777" font-size="20" fill="#e7e2ec">Open Agent Space</text>
 <text x="139.2" y="800" font-size="20" fill="#af5fff">▀  ▄█▀</text>
 <text x="235.5" y="800" font-size="20" fill="#ff5faf">▀▀</text>
 <text x="283.6" y="800" font-size="20" fill="#ffaf00">▀█▄</text>
+<text x="367.9" y="800" font-size="20" fill="#ffffff" font-weight="bold">saos ready --json</text>
+<text x="608.7" y="800" font-size="20" fill="#e7e2ec">Check readiness</text>
 <text x="175.3" y="823" font-size="20" fill="#af5fff">▀██</text>
 <text x="211.4" y="823" font-size="20" fill="#ff5faf">███</text>
 <text x="247.5" y="823" font-size="20" fill="#ff5f5f">███</text>
 <text x="283.6" y="823" font-size="20" fill="#ffaf00">██▀</text>
+<text x="367.9" y="823" font-size="20" fill="#ffffff" font-weight="bold">saos info</text>
+<text x="608.7" y="823" font-size="20" fill="#e7e2ec">saos --help</text>
 <text x="91.0" y="869" font-size="20" fill="#ff5faf">agent@superagentos</text>
 <text x="319.8" y="869" font-size="20" fill="#ffffff" font-weight="bold">~</text>
 <text x="343.8" y="869" font-size="20" fill="#ffaf00">>_</text>

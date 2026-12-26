@@ -13,7 +13,7 @@ from state import database, digest, name, state_dir
 
 
 def store(db, note):
-    key = note["key"]
+    key = note.get("storage_key", note["key"])
     db.execute("DELETE FROM idx WHERE key=?", (key,))
     db.execute("INSERT OR REPLACE INTO notes VALUES(?,?,?)",
                (key, note["updated"], json.dumps(note)))
@@ -92,12 +92,15 @@ def current(note, *, value=False, cache=None):
             changed.append(provenance["path"])
     if "expires" in note and time.time() >= note["expires"]:
         changed.append("ttl")
+    note.pop("storage_key", None)
     if changed or not value:
         note.pop("value", None)
     return dict(note, stale=bool(changed), changed=changed)
 
 
 def memory(args):
+    import workspaces
+    sid = workspaces.identity(args.space) if args.space else None
     if args.action == "put":
         data = sys.stdin.buffer.read(65537)
         if len(data) > 65536:
@@ -131,6 +134,8 @@ def memory(args):
             # Release the read cursor before filesystem checks and Git commands.
             for row in rows.fetchall():
                 item = json.loads(row[0])
+                if item.get("space_id") != sid:
+                    continue
                 if args.tag and args.tag not in item.get("tags", []):
                     continue
                 item = current(item, cache=cache)
@@ -141,16 +146,20 @@ def memory(args):
                     break
             return found, 0
         key = name(args.key)
+        if sid:
+            key = sid + ":" + key
         if args.action == "put":
+            if sid:
+                note.update(space_id=sid, storage_key=key)
             store(db, note)
-            return {"stored": key, "sources": sources}, 0
+            return {"stored": args.key, "sources": sources}, 0
         row = db.execute("SELECT data FROM notes WHERE key=?", (key,)).fetchone()
         if not row:
             raise ValueError("no such memory key")
         if args.action == "forget":
             db.execute("DELETE FROM idx WHERE key=?", (key,))
             db.execute("DELETE FROM notes WHERE key=?", (key,))
-            return {"forgotten": key}, 0
+            return {"forgotten": args.key}, 0
         item = current(json.loads(row[0]), value=True)
         return item, 3 if item["stale"] else 0
 
@@ -171,3 +180,5 @@ def configure(parser):
     cmd.add_argument("--tag", action="append", default=[])
     cmd.add_argument("--ttl", type=int, help="seconds")
     cmd.add_argument("--receipt", type=Path, help="track a local QA receipt by digest")
+    for action in actions.choices.values():
+        action.add_argument("--space", help="scope the note to an Agent Space")

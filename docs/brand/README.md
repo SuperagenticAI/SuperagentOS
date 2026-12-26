@@ -26,8 +26,8 @@ an SSH key. The terminal frames are illustrations. The OS remains headless.
    operator computer. If the address is missing, look for the `superagentos`
    DHCP lease. Local passwords stay locked.
 3. Interactive SSH shows a block version of the mark on UTF-8 terminals at
-   least 80 columns wide. Use `cd /work` to enter Agent Space, `saos info` for
-   machine details and `saos --help` for commands. Live sessions warn that
+   least 80 columns wide. Use `saos setup` for optional tools, `saos space list`
+   for projects and `cd /work` to enter Agent Space. Live sessions warn that
    changes disappear on reboot. Narrow, non-UTF-8 and dumb terminals receive
    a compact greeting.
 4. SSH commands, pipes, JSON and MCP stdio receive no greeting or prompt.
@@ -35,9 +35,9 @@ an SSH key. The terminal frames are illustrations. The OS remains headless.
    run `touch ~/.hushlogin`. For plain text, set `NO_COLOR=1` before the
    welcome line in `~/.bashrc`.
 
-## Optional onboarding design
+## Optional onboarding
 
-See the [onboarding plan](../onboarding.md) or download the
+See the [terminal setup guide](../onboarding.md) or download the
 [interactive preview](onboarding.html) and open it locally. The preview
 uses sample data and does not run in the guest. It makes no connection to
 the machine. The ACP registry link opens an external site when selected.

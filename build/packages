@@ -11,6 +11,7 @@ dosfstools
 e2fsprogs
 fdisk
 file
+gh
 git
 grub-common
 gzip
@@ -30,6 +31,7 @@ openssh-server
 patch
 procps
 python3
+python3-brotli
 python3-venv
 ripgrep
 rsync
@@ -39,6 +41,7 @@ systemd-resolved
 systemd-sysv
 systemd-timesyncd
 systemd-zram-generator
+tmux
 tzdata
 udev
 unzip

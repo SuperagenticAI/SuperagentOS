@@ -175,6 +175,17 @@ test "$(findmnt -no FSTYPE /boot/efi)" = vfat
 test "$(stat -c %a /etc/fstab)" = 644
 grep -w /dev/zram0 /proc/swaps
 test "$(id -un)" = agent
+saos ready --json | jq -e '.ready'
+saos agent list | jq -e 'length == 5 and all(.action == "install")'
+saos provision --space onboard | jq -e '.applied == false'
+test ! -e /work/onboard
+saos provision --space onboard --apply | jq -e '.applied'
+saos provision --space onboard --apply | jq -e '.space.action == "use"'
+saos space status onboard | jq -r .id > /work/space-id
+saos ready --space onboard --json | jq -e '.ready'
+python3 -c 'import brotli'
+test -x /usr/bin/prlimit && test -x /usr/bin/setpriv
+test -f /usr/share/python-wheels/pip-*.whl
 for service in nftables systemd-networkd systemd-resolved ssh; do systemctl is-active "$service"; done
 ip -4 route show default | grep -w default
 curl -fsS --max-time 45 "$1/test.deb" -o /tmp/test.deb
@@ -218,6 +229,7 @@ ready "$first_id"
 guest 'bash -seuo pipefail' <<'REBOOT'
 saos info | jq -e '.live == false and .passwordless_root'
 cmp /work/machine /etc/machine-id
+test "$(saos workspace status onboard | jq -r .id)" = "$(cat /work/space-id)"
 cd /work
 saos task resume "$(jq -r .run resume.json)" | jq -e '.result == "saved resumed"'
 echo "PASS resumable task crossed a real VM reboot with OverlayFS branches"

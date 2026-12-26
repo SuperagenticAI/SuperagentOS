@@ -1,71 +1,193 @@
-# Agent Space onboarding plan
+# First session in Agent Space
 
 ![SuperagentOS](brand/banner.svg)
 
-**Design for 0.6.** The image already boots to a headless system with key-only
-SSH, Bash, Git, Python and a writable `/work` directory. The agent picker is
-an [offline design preview](brand/onboarding.html). Download and open the
-HTML file to try the flow. It keeps choices in memory and never reads files,
-runs commands or signs in.
+Connect as `agent` using the enrolled SSH key after installation. Verify the
+host fingerprint on the trusted console. On the live installer, finish the
+installation first. The installed system boots straight to SSH. No wizard,
+agent client or account is required.
 
-## First session
+## Start working immediately
 
-Boot the installer or VM, verify the host fingerprint and connect as `agent`.
-On the live installer, keep the temporary-session warning visible and defer
-account setup until after installation. On an installed system the shell
-should be usable immediately. Offer setup as an explicit command on first
-interactive login. A user can skip it, return later or use only SSH. Never
-wait for input during boot or when handling an SSH command, JSON or MCP.
+An external agent can use a project over SSH with no vendor credentials on
+the guest. These commands create a project, check the environment and run code.
 
-### 1. Choose agents
+```sh
+saos provision --space demo --apply
+saos ready --space demo --json
+saos exec --space demo -- python3 -c 'print(6 * 7)'
+saos space status demo
+```
 
-Show five unchecked shortcuts in one screen. Offer **OpenAI Codex, Claude
-Code, Antigravity CLI, Grok Build and SuperQode**. Allow multiple choices.
-Skip setup goes straight to the shell. Keep GitHub optional even with zero
-local agents. Each distribution still needs compatibility testing.
+The checkout is `/work/demo`. See [Agent Spaces](primitives.md) for snapshots,
+scoped memory, history and deletion. Use `tmux new -s demo` for a persistent
+terminal session across SSH disconnects. Reboots end tmux sessions.
 
-Keep **More agents in the ACP registry** closed until requested. On search,
-show at most five matches and a link to the
-[Agent Client Protocol registry](https://agentclientprotocol.com/registry).
-The demo uses a small sample of names. Registry entries may describe adapters
-or require an existing client. Treat these as leads for manual review. Never
-run a registry-supplied command automatically or assume an ACP connection is
-required to use a CLI. An offline machine can still use an external agent.
+## Pick tools at a terminal
 
-### 2. Choose access
+Run **`saos setup`** on an installed machine. All five clients start unchecked.
+Enter numbers like `1 3`, choose `none` for a project or utilities only, or
+press Enter to skip. Review the download sizes, sources, access settings and
+project path. Type `back` to edit, `apply` to proceed or Enter to cancel.
+Setup can be run again. It never signs in automatically.
 
-Show only the selected clients and optional GitHub access. Default to the
-vendor's own sign-in flow and allow deferral. Keep subscriptions in their
-official clients. Only offer a named environment variable where the client
-supports it. The proposed file picker would read a user-selected file as
-data, list variable names and pass only explicitly mapped values to the
-chosen process. Keep values out of the screen, shell history, plans and
-traces. Do not source a file or export every value into every shell.
+Type `? name` or run `saos agent search name` to see at most five matches.
+The offline list contains names and IDs from the [ACP registry](https://agentclientprotocol.com/registry)
+snapshot of 26 December 2026. Entries can be adapters or depend on other
+software. No registry commands, package URLs or scripts are imported.
+Discovering a name does not add it to the install list.
 
-Prefer the [host broker](broker.md) for supported external API operations.
-The guest's privileged account can read any local secret. Use scoped,
-revocable credentials and keep private verification material off the guest.
+## Automate the same plan
 
-### 3. Review and enter Agent Space
+```sh
+# Plans are JSON. Omit --apply to preview changes.
+saos provision --space demo --agent codex --agent claude --runtime monty --dry-run
+saos provision --space demo --agent codex --agent claude --runtime monty --apply
+saos agent list
+saos runtime list
+saos agent install agy grok --apply
+saos runtime install uv --apply
+```
 
-List proposed package sources, versions, architecture, access methods and
-manual-only entries before making changes. Let the user go back without
-losing earlier choices. Require explicit approval to install. With no
-selections, leave packages and credentials untouched. Reopening setup should
-detect existing clients and avoid reinstalling them.
+Use `saos provision` for SSH commands and jobs. It never waits for a prompt.
+Choose only tools you trust and whose vendor terms you accept. A request can
+succeed partially. If the second package fails, the first remains installed.
+Correct the cause and repeat the same command. Each tool is staged privately
+and becomes available through a single link on success. No installer runs as
+root. The system rejects applying changes from live media.
 
-Use **Agent Space** for the working area. Keep `/work`, `WORKSPACE` and the
-existing `saos workspace` commands stable. Offer GitHub cloning only after the
-operator chooses a repository. A local project needs no GitHub account.
+| Choice | Locked version | Source | AMD64 download | ARM64 download |
+| --- | --- | --- | ---: | ---: |
+| OpenAI Codex · `codex` | 0.180.0 | OpenAI native npm package | 155.9 MiB | 158.1 MiB |
+| Claude Code · `claude` | 2.1.358 | Anthropic native npm package | 158.1 MiB | 162.4 MiB |
+| Antigravity CLI · `agy` | 1.6.4 | Google Storage | 127.2 MiB | 116.6 MiB |
+| Grok Build · `grok` | 1.0.116 | xAI native npm package | 58.8 MiB | 53.6 MiB |
+| SuperQode · `superqode` | 2.51.1 | PyPI wheels | 53.3 MiB | 52.9 MiB |
+| Monty · `monty` | 1.7.0 | PyPI wheels | 21.0 MiB | 20.0 MiB |
+| uv · `uv` | 0.14.0 | PyPI wheel | 17.0 MiB | 16.3 MiB |
 
-## Before enabling installs
+These are compressed transfer sizes. Allow space for extraction and installed
+files. The image uses signed Debian 13 main packages including Git, GitHub CLI,
+tmux and Python with venv and Brotli support. All seven optional packages
+are downloaded separately. No Node.js, npm lifecycle scripts or source builds
+are needed for these pins. Each wheel environment uses Debian Python 3.13
+and its pip wheel with indexes and dependency resolution disabled, followed
+by `pip check`.
 
-- Verify each offered distribution, its license, pinned version and integrity
-  on Linux AMD64 and ARM64. Hide unsupported installs on the current CPU and
-  explain how to use an external agent. Keep the base image free of clients.
-- Test skip, back, offline operation, interrupted downloads, retries and a
-  second login. Check narrow terminals, no-color mode and silent automation.
-- Report executable availability, sign-in, repo permission and writable
-  storage separately. Verify that a rejected sign-in leaves the shell usable.
-  Check logs for secret leakage with dummy values. Package readiness and
-  [independent work verification](verification.md) are separate results.
+The [package lock](../rootfs/usr/local/lib/superagentos/packages.json) records
+exact HTTPS locations, lengths and SHA-512 for native archives or SHA-256
+for every wheel. The lock checks bytes against the chosen releases. Review
+publishers, dependencies, licenses and updates separately. The OS license
+does not cover third-party downloads. To work offline, supply the original
+files in one directory using the final filenames in the lock. For example,
+`saos runtime install monty --offline-dir /media/cache --apply` needs all
+four wheels for the current CPU. Missing or altered files stop the install.
+Offline mode refuses a new repository clone.
+
+Clients and uv are linked under `~/.local/bin`. Managed files and receipts
+live under `~/.local/share/superagentos/tools`. A managed executable that
+differs from its receipt or lock requires manual review. Existing external
+clients in `~/.local/bin`, `/usr/local/bin` or the system path are reused as
+`use-existing` without version or integrity claims. Audit them before use.
+Vendor updates and changes by the operator can alter local software.
+
+## Choose access
+
+Sign in through each vendor's own client. For example, run
+`saos agent run codex -- login --device-auth` or
+`saos agent run agy -- login --no-browser`. See [client commands](agents.md).
+Keep subscription sessions in the official clients. Authentication, pricing
+and acceptable use depend on each provider.
+
+For a private credentials file, use a trusted transfer method and store it
+**outside `/work`**, for example at `~/.config/saos/credentials.env`.
+Use a regular file owned by `agent` with mode 0600, no links and at most
+64 KiB. Use one UTF-8 `NAME=value` per line. Blank lines and lines beginning
+with `#` are ignored. A single pair of matching quotes is stripped.
+No shell evaluation, expansion, `export` or duplicate names are allowed.
+
+```sh
+saos provision --github --agent claude --env-file ~/.config/saos/credentials.env \
+  --bind gh=GH_TOKEN --bind claude=ANTHROPIC_API_KEY --apply
+saos agent run gh -- auth status
+saos agent run claude -- --help
+# Clear the mapping and use vendor login again.
+saos provision --agent claude --bind claude=login --apply
+```
+
+Select one variable per client. Codex supports `CODEX_API_KEY` for exec
+and forwarding `OPENAI_API_KEY` for configurations that use it. Claude Code
+uses `ANTHROPIC_API_KEY`. SuperQode accepts `OPENAI_API_KEY`,
+`ANTHROPIC_API_KEY`, `GEMINI_API_KEY` or `XAI_API_KEY`. GitHub CLI accepts
+`GH_TOKEN`. Use vendor sign-in for Grok Build and Antigravity.
+
+The mapping stores only a file path and variable name in private
+`access.json`. The launcher rereads the file on each invocation and passes
+only the selected secret in a filtered environment. Launching a client
+directly bypasses these mappings. Child processes can inherit the value.
+Never put secrets in command arguments. Clients can read their own config,
+store credentials or log sensitive output. A local agent has passwordless sudo
+and can read every local file. Use revocable credentials and the
+[host broker](broker.md) for supported operations that must keep secrets
+off the guest.
+
+### Optional GitHub checkout
+
+Use `gh auth login` explicitly or map `GH_TOKEN` first. To check repository
+visibility and clone after review, run the following.
+
+```sh
+saos doctor --repo OWNER/REPO
+saos provision --space demo-repo --repo OWNER/REPO --apply
+cd /work/demo-repo
+```
+
+Request a repository explicitly. A matching Git origin is reused without
+pulling or resetting files. A different origin or unrelated nonempty
+directory stops provisioning. Choose a different space to keep both.
+No signing keys, global Git identity or credentials are written by setup.
+
+## Check the requirements of one job
+
+```sh
+saos doctor
+saos ready --json --space demo --runtime monty
+saos doctor --agent codex --check-auth
+saos ready --github --check-auth --json
+```
+
+The default checks require Bash, Python, Git and writable project storage.
+GitHub CLI and tmux are informational by default. Specify agents, runtimes,
+a space or GitHub as needed. Use `--check-auth` for explicit status probes.
+`--repo` requests a GitHub sign-in and repository visibility check. These
+probes may contact providers. Repository visibility does not guarantee push
+access. A failed probe can mean an expired login or a connectivity problem.
+
+An unchecked login or readable key is never evidence of a working account.
+Codex, Claude Code, Antigravity and GitHub have supported status probes.
+A required check with no reliable probe, including a mapped model API key,
+returns `unsupported` and fails closed. JSON output uses schema 1. Exit 0
+means all requested checks passed, 1 indicates unmet requirements and 2
+indicates a usage or configuration error. Independent QA is a separate step.
+
+## Run a bounded calculation
+
+```sh
+saos runtime install monty --apply
+printf '%s\n' 'print(sum(range(101)))' | saos monty
+```
+
+The optional Monty interpreter receives one program on stdin. Each call
+starts a fresh process with a minimal environment, no host mounts, no host
+callbacks, no inherited input and Linux `no_new_privs`. The limits are 64 KiB
+of source, 32 MiB of interpreter heap, 128 recursion levels, no sleep budget,
+two CPU seconds, four wall seconds, 1 GiB of process address space and
+64 KiB per output stream. Unsupported code, timeouts and overflows fail.
+**There is no automatic retry under CPython.**
+
+The JSON result includes bounded stdout and stderr. The trace records the
+source digest, runtime version, limits and outcome without source or output.
+Treat the returned streams as sensitive. Monty is for restricted computations
+on a trusted machine. Use ordinary Linux explicitly for general programs.
+Keep hidden tests, QA credentials and signing keys on the
+[separate verification controller](verification.md).

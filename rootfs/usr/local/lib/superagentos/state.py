@@ -32,8 +32,12 @@ def text_page(stream, data):
     return data.decode(errors="replace")
 
 
+def storage():
+    return Path(os.environ.get("SAOS_STATE_DIR") or Path.home() / ".local/state/superagentos")
+
+
 def state_dir(name=""):
-    root = Path(os.environ.get("SAOS_STATE_DIR") or Path.home() / ".local/state/superagentos")
+    root = storage()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     folder = root / name
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)

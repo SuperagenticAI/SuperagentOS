@@ -50,6 +50,7 @@ EOF
 
 chroot "$root" /bin/bash -euo pipefail <<'GUEST'
 useradd --create-home --user-group --shell /bin/bash agent
+install -d -o agent -g agent -m 0700 /home/agent/.local /home/agent/.local/bin
 printf '\n. /usr/local/lib/superagentos/welcome.bash\n' >> /home/agent/.bashrc
 # The agent login shell provides its own greeting. Keep SSH authentication intact.
 : > /etc/motd

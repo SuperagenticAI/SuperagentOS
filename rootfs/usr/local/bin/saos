@@ -23,12 +23,16 @@ def main():
     import request
     import workspaces
     import memory
+    import onboarding
+    import monty_runner
     import mcpfs
     import tasks
 
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("info")
     commands.add_parser("disks")
+    onboarding.configure(commands)
+    commands.add_parser("monty", help="run Python from stdin in the optional restricted runtime")
     memory.configure(commands.add_parser("memory", help="persistent notes with source hashes"))
     tasks.configure(commands.add_parser("task", help="recursive tasks with a bounded worker pool"))
     execution.configure(commands)
@@ -38,16 +42,20 @@ def main():
     workspaces.configure(commands)
     args = parser.parse_args()
     handlers = {"mcpfs": mcpfs.handle, "logs": execution.prune, "memory": memory.memory, "task": tasks.task,
-                "workspace": workspaces.handle, "checkpoint": workspaces.handle,
+                "space": workspaces.handle, "workspace": workspaces.handle, "checkpoint": workspaces.handle,
                 "exec": execution.execute, "output": execution.output, "trace": execution.export,
                 "request": request.handle, "context": interfaces.read_context,
                 "mcp": interfaces.mcp, "api": interfaces.api}
+    handlers.update({name: onboarding.handle for name in ("setup", "provision", "doctor", "ready", "agent", "runtime")})
+    handlers["monty"] = monty_runner.handle
     if args.command in handlers:
         state.caller_umask = os.umask(0o077)
         try:
             active = args.command in {"exec", "output"} or (args.command == "task" and args.action in {"run", "resume"})
             with workspaces.usage() if active else contextlib.nullcontext():
                 result, code = handlers[args.command](args)
+        except KeyboardInterrupt:
+            result, code = {"error": "interrupted"}, 130
         except (OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error, OverflowError, RecursionError,
                 subprocess.SubprocessError) as exc:
             result, code = {"error": str(exc)}, 2
@@ -57,7 +65,7 @@ def main():
     if args.command == "disks":
         os.execvp("lsblk", ["lsblk", "--json", "--bytes", "--paths", "--output",
                             "PATH,TYPE,SERIAL,SIZE,TRAN,RO,RM,FSTYPE,PTTYPE,MOUNTPOINTS"])
-    tools = ("bash", "python3", "git", "rg", "jq", "curl", "make", "systemd-run", "apt-get")
+    tools = ("bash", "python3", "git", "rg", "jq", "curl", "make", "systemd-run", "apt-get", "gh", "tmux")
     report = {
         "schema": 1,
         "commands": sorted(commands.choices),

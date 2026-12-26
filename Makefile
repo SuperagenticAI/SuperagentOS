@@ -27,6 +27,7 @@ check:
 	bash tests/seed-discovery.sh
 	python3 tests/check.py -v
 	python3 tests/experience.py -v
+	python3 tests/onboarding.py -v
 	python3 tests/primitives.py -v
 	python3 tests/recursive.py -v
 	python3 tests/interfaces.py -v

@@ -66,7 +66,7 @@ class Session:
             self.headers["Authorization"] = "Bearer " + self.credentials[cfg["credential"]]
         try:
             hello = self.rpc("initialize", protocolVersion=VERSIONS[0], capabilities={},
-                             clientInfo={"name":"SuperagentOS","version":"0.5.0"})
+                             clientInfo={"name":"SuperagentOS","version":"0.6.0"})
             if hello["protocolVersion"] not in VERSIONS:
                 raise ValueError()
             self.headers["MCP-Protocol-Version"] = hello["protocolVersion"]

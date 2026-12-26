@@ -4,11 +4,28 @@ The CLI runs as the enrolled operator. The default working area is `/work`.
 All commands in a machine share its trust and administrative privileges.
 Keep private acceptance suites and signing keys on a different machine.
 
+## Agent Spaces
+
+`saos space` is the primary command. Existing `saos workspace` and
+`--workspace` calls are aliases for the same operations and `/work/<name>`
+paths. No checkout migration is needed. Use `saos space list` to find
+projects and `saos space status invoices` to see checkpoints, mount state,
+recent note keys, commands and task runs with trace availability and artifact
+counts. Each list shows up to 20 entries. For details use `saos output RUN`,
+`saos task show RUN` or `saos trace export RUN`.
+
+The stable project ID lives under `/work/.saos/identities` and is assigned
+on first use. The default operator state in `~/.local/state/superagentos`
+survives checkout restore. Keep `SAOS_STATE_DIR` outside the project.
+Deleting a space through the CLI retires its ID. Recreating the name starts
+a new history. Checkpoints remain keyed by name. Use the CLI for deletion,
+since manually replacing a directory can retain the old ID.
+
 ## Run code and request only the relevant output
 
 ```sh
-saos workspace create invoices
-saos exec --workspace invoices --timeout 30 --track --inline 128 -- \
+saos space create invoices
+saos exec --space invoices --timeout 30 --track --inline 128 -- \
   bash -c 'printf "one\ntwo\nthree\n" | tee result' > receipt.json
 id=$(jq -r .run receipt.json)
 saos output "$id" --lines 2:3 --grep two
@@ -45,10 +62,10 @@ records model reasoning. Direct activity outside these commands is unobserved.
 ```sh
 saos checkpoint save invoices baseline
 saos checkpoint fork invoices baseline research --overlay
-saos exec --workspace research -- bash -c 'echo experiment >> result'
+saos exec --space research -- bash -c 'echo experiment >> result'
 saos checkpoint diff invoices baseline
-saos workspace unmount research
-saos workspace mount research
+saos space unmount research
+saos space mount research
 saos checkpoint list invoices
 ```
 
@@ -73,10 +90,14 @@ itself. Reopen existing shells and file descriptors to see the new tree.
 
 ```sh
 printf '%s\n' 'Use integer cents for line totals' | \
-  saos memory put billing --tag accounting --ttl 3600 --source /work/invoices/result
-saos memory search 'integer cents' --tag accounting
-saos memory get billing
+  saos memory put billing --space invoices --tag accounting --ttl 3600 --source /work/invoices/result
+saos memory search 'integer cents' --space invoices --tag accounting
+saos memory get billing --space invoices
 ```
+
+Use `--space NAME` on put, get, list, search and forget for project notes.
+Omit it to access the original unscoped notes. After a restore, an unbound
+lesson remains readable and a note bound to changed bytes becomes stale.
 
 The per-user SQLite database uses WAL and FTS5. Search accepts a literal
 token phrase. Stale notes are omitted from search. Add `--git /path/to/repo`
@@ -94,9 +115,9 @@ Workspace names refer to real top-level directories under the work root,
 including manually created ones. Review the list before permanent deletion.
 
 ```sh
-saos workspace list
-saos workspace unmount research   # only for a mounted overlay
-saos workspace delete research --confirm
+saos space list
+saos space unmount research   # only for a mounted overlay
+saos space delete research --confirm
 saos checkpoint delete invoices baseline --confirm
 saos logs prune --older-than-days 14
 saos logs prune --older-than-days 14 --confirm

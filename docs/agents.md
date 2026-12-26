@@ -7,42 +7,31 @@ private key, home directory or cloud login into an ISO. A program running as
 
 ## Optional clients
 
-See the [Agent Space onboarding plan](onboarding.md) for the proposed
-optional picker.
-
-These are independent examples for the installed guest with internet access.
-Review vendor releases and pin the versions you trust. Package names here
-refer to public registries. None of these clients is required to boot or install.
-
-### SuperQode
-
-Debian 13 provides Python 3.13. Use the released Python package in its own
-environment. The OS build never checks out or imports the SuperQode repository.
+Run `saos setup` interactively or choose clients by name. The
+[Agent Space guide](onboarding.md) lists exact versions, sources, environment
+mappings and offline options. Plans are previews until you specify `--apply`.
+The base OS runs independently of any client or the SuperQode repository.
 
 ```sh
-python3 -m venv /work/superqode-env
-/work/superqode-env/bin/python -m pip install superqode
-/work/superqode-env/bin/superqode --help
+saos agent list
+saos agent install codex claude --apply
+saos agent run codex -- login --device-auth
+saos agent run claude -- auth login
 ```
 
-### Codex and Claude Code
-
-Install the desired vendor CLI under the unprivileged user's home. Select
-the package you need. Use a release compatible with the installed Node.js version.
+Other optional clients provide their own login and help commands.
 
 ```sh
-sudo apt-get update
-sudo apt-get install nodejs npm
-export PATH="$HOME/.local/bin:$PATH"
-npm install --global --prefix "$HOME/.local" @openai/codex
-codex --version
-npm install --global --prefix "$HOME/.local" @anthropic-ai/claude-code
-claude --version
+saos agent install agy grok superqode --apply
+saos agent run agy -- login --no-browser
+saos agent run grok -- login --device-auth
+saos agent run superqode -- auth --help
 ```
 
-For noninteractive SSH commands and systemd units use absolute executable paths.
-Keep each job's checkout and virtual environment separate. Other native Linux
-CLIs can use the same Bash, Python, SSH and systemd interfaces.
+The launcher supplies only explicitly mapped credentials. For noninteractive
+SSH commands and systemd units use `saos agent run` or absolute paths.
+Keep each project's checkout and virtual environment separate. Other native
+Linux CLIs can use the same Bash, Python, SSH and systemd interfaces.
 
 ## Interoperability
 

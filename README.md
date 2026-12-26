@@ -4,7 +4,7 @@
 
 **Bring your own intelligence. Give it a better Agent Experience.**
 
-[Console and terminal preview](docs/brand/README.md) · [Onboarding design](docs/onboarding.md) · [First hardware test](docs/hardware.md)
+[Console and terminal preview](docs/brand/README.md) · [Agent Space setup](docs/onboarding.md) · [First hardware test](docs/hardware.md)
 
 SuperagentOS is a headless, installable Linux distribution for a single trusted
 agent operator per machine. The build uses a Debian 13 userspace and kernel,
@@ -50,9 +50,26 @@ second instance with 20 GiB, run `./saos-vm up second --disk-gib 20`.
 Keep the base image at its original path. Stopping a machine preserves its
 files. The [launcher guide](docs/vm.md) covers storage, trust and recovery.
 
+## First session on 0.6.0
+
+An external agent can start working over SSH immediately. On the installed
+guest, create a project and check the environment with no local client.
+
+```sh
+saos provision --space demo --apply
+saos ready --space demo --json
+saos exec --space demo -- python3 -c 'print(6 * 7)'
+saos space status demo
+```
+
+Run **`saos setup`** in an interactive SSH session to choose optional coding
+clients, GitHub access, uv or Monty. Press Enter to skip. The
+[onboarding guide](docs/onboarding.md) covers unattended provisioning,
+pinned downloads, private credential mappings and runtime limits.
+
 ## What SuperagentOS can do
 
-- **[Commands and workspaces](docs/primitives.md)** provide bounded JSON output,
+- **[Commands and Agent Spaces](docs/primitives.md)** provide bounded JSON output,
   trace export, file changes, checkpoints, independent branches, search and storage cleanup.
 - **[The host broker](docs/broker.md)** supports approved HTTPS operations,
   host-held credentials, persistent allowances and opt-in event streaming.

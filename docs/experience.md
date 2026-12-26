@@ -133,7 +133,7 @@ passed to the worker. Add `--call-timeout SECONDS` for an individual invocation
 deadline. With `--failure collect`, the parent may inspect child error strings.
 The receipt lists failed tasks even if the parent returns a completed result.
 
-`--workspace NAME` runs the root inside a named project. Every delegation
+`--space NAME` runs the root inside a named project. Every delegation
 saves the parent and forks one branch per child. Use `--overlay` for OverlayFS
 branches on the installed system, or allow ordinary independent copies.
 Branches stay on disk for inspection. Writes are not merged automatically.

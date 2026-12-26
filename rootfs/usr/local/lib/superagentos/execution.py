@@ -72,6 +72,7 @@ def execute(args):
     if not argv or not (1 <= args.timeout <= 86400 and 0 <= args.inline <= 65536
                         and 1 <= args.log_limit <= 64 * 1024**2):
         raise ValueError("expected a command and valid execution limits")
+    sid = workspaces.identity(args.workspace) if args.workspace else None
     cwd = workspaces.workspace(args.workspace) if args.workspace else args.cwd.resolve(strict=True)
     before = workspaces.scan(cwd) if args.track else None
     run = uuid.uuid4().hex
@@ -85,6 +86,8 @@ def execute(args):
         event(run, "exec.error")
         raise
     record.update(run=run, duration_ms=round((time.monotonic() - start) * 1000))
+    if sid:
+        record["space_id"] = sid
     event(run, "exec.end", **{k: v for k, v in record.items() if k != "run"})
     if before is not None:
         try:
@@ -96,6 +99,8 @@ def execute(args):
             record["files_changed"] = {key: paths[:32] for key, paths in diff.items()}
             record["change_count"] = sum(map(len, diff.values()))
     save(folder / "receipt.json", record)
+    if sid:
+        workspaces.remember_command(sid, record)
     for key in record["bytes"]:
         with (folder / key).open("rb") as log:
             record[key] = state.text_page(log, log.read(args.inline))
@@ -193,7 +198,7 @@ def configure(commands):
     prune_cmd.add_argument("--confirm", action="store_true")
     cmd = commands.add_parser("exec")
     place = cmd.add_mutually_exclusive_group()
-    place.add_argument("--workspace")
+    place.add_argument("--space", "--workspace", dest="workspace")
     place.add_argument("--cwd", type=Path, default=Path.cwd())
     cmd.add_argument("--track", action="store_true")
     cmd.add_argument("--timeout", type=int, default=300)

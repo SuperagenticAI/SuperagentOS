@@ -62,6 +62,9 @@ class Welcome(unittest.TestCase):
             self.assertIn(self.tagline, banner)
             self.assertIn("Open Agent Space", banner)
             self.assertIn("saos --help", banner)
+            self.assertIn("saos setup", banner)
+            self.assertIn("saos space list", banner)
+            self.assertIn("saos ready --json", banner)
             self.assertNotIn("Live installer", banner)
             self.assertIn("\033[38;2;143;57;246m", login(COLORTERM="truecolor"))
             self.assertIn("saos info", login(cols=40))
@@ -77,6 +80,7 @@ class Welcome(unittest.TestCase):
             self.assertIn("Live installer", live)
             self.assertIn("Live changes are temporary", live)
             self.assertIn("saos disks", live)
+            self.assertNotIn("saos setup", live)
             Path(temp, ".hushlogin").touch()
             self.assertNotIn("saos info", login())
 

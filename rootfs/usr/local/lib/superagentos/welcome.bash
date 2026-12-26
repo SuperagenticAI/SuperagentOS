@@ -23,6 +23,10 @@ _saos_welcome() {
         PS1="\[${rose}\]"'\u@\h'"\[${reset}\] \[${bold}\]"'\w'"\[${reset}\] \[${amber}\]>_\[${reset}\] "
     fi
 
+    local first='saos setup' hint='Choose optional tools'
+    if [[ $mode == 'Live installer' ]]; then
+        first='saos disks' hint='Inspect disks'
+    fi
     printf '\n'
     if [[ ${locale,,} == *utf-8* || ${locale,,} == *utf8* ]] &&
         [[ ${TERM:-dumb} != dumb && ${COLUMNS:-80} -ge 80 ]]; then
@@ -30,13 +34,13 @@ _saos_welcome() {
             "         ${rose}▄██▄${reset}          ${bold}SuperagentOS${reset}  $version  /  $mode" \
             "        ${rose}▄█▀${orange}▀█▄${reset}         The Agent Operating System for Recursive Intelligence." \
             "       ${purple}▄█▀${orange}  ▀█▄${reset}" \
-            "      ${purple}▄█▀${rose} ▄▄${orange} ▀█▄${reset}       ${bold}cd /work${reset}      Open Agent Space" \
-            "     ${purple}▄█▀${rose} ▄██▄${orange} ▀█▄${reset}      ${bold}saos info${reset}     Machine details" \
-            "    ${purple}▄█▀${rose} ▄█▀▀█▄${amber} ▀█▄${reset}     ${bold}saos --help${reset}   Available commands" \
-            "    ${purple}▀  ▄█▀${rose}  ▀▀${amber}  ▀█▄${reset}" \
-            "       ${purple}▀██${rose}███${orange}███${amber}██▀${reset}"
+            "      ${purple}▄█▀${rose} ▄▄${orange} ▀█▄${reset}       ${bold}$first${reset}          $hint" \
+            "     ${purple}▄█▀${rose} ▄██▄${orange} ▀█▄${reset}      ${bold}saos space list${reset}     List projects" \
+            "    ${purple}▄█▀${rose} ▄█▀▀█▄${amber} ▀█▄${reset}     ${bold}cd /work${reset}            Open Agent Space" \
+            "    ${purple}▀  ▄█▀${rose}  ▀▀${amber}  ▀█▄${reset}    ${bold}saos ready --json${reset}   Check readiness" \
+            "       ${purple}▀██${rose}███${orange}███${amber}██▀${reset}    ${bold}saos info${reset}           saos --help"
     else
-        printf '  SuperagentOS %s  /  %s\n  saos info    cd /work\n' "$version" "$mode"
+        printf '  SuperagentOS %s  /  %s\n  saos info    cd /work\n  %s   saos space list\n' "$version" "$mode" "$first"
     fi
     if [[ $mode == 'Live installer' ]]; then
         printf '\n  Live changes are temporary.\n  Inspect disks with saos disks.\n'
