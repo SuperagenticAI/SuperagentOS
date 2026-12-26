@@ -2,6 +2,10 @@
 
 ![SuperagentOS](banner.svg)
 
+*The Agent Operating System for Recursive Intelligence.*
+
+**Bring your own intelligence. Give it a better Agent Experience.**
+
 The **A** carries the angled strokes of Superagentic AI. The terminal
 chevron, cursor and three pixels carry SuperQode's command-line motif.
 The operating system has its own mark. Neither product is a runtime dependency.

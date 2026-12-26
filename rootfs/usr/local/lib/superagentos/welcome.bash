@@ -20,7 +20,7 @@ _saos_welcome() {
     if [[ ${LANG:-} == *UTF-8* && ${TERM:-dumb} != dumb && ${COLUMNS:-80} -ge 80 ]]; then
         printf '%s\n' \
             "      ${purple}▄██${amber}▐█▄  ▪ ▀${reset}     ${bold}SuperagentOS${reset}  $version  /  $mode" \
-            "     ${purple}▄██▀${amber} ▀██▄  ▪${reset}     The Agent Operating System for Autonomous Intelligence." \
+            "     ${purple}▄██▀${amber} ▀██▄  ▪${reset}     The Agent Operating System for Recursive Intelligence." \
             "    ${purple}▄██▀${rose} ▀█▄${amber}▀██▄${reset}" \
             "   ${rose}▄██▀  ▄█▀${amber}  ▀█${reset}      ${bold}saos info${reset}     Machine details" \
             "  ${rose}▄██▀ ${purple}▄▀${amber}  ▄▄▄▄▄${reset}      ${bold}cd /work${reset}      Agent workspace"

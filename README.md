@@ -1,6 +1,8 @@
-![SuperagentOS](docs/brand/banner.svg)
+![SuperagentOS — The Agent Operating System for Recursive Intelligence.](docs/brand/banner.svg)
 
 # SuperagentOS
+
+**Bring your own intelligence. Give it a better Agent Experience.**
 
 [Console and terminal preview](docs/brand/README.md) · [First hardware test](docs/hardware.md)
 

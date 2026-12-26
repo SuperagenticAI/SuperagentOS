@@ -29,7 +29,7 @@
   <rect x="139" y="37" width="15" height="15" rx="2" fill="#FF9E11"/>
 </g>
 <text x="167" y="88" font-size="48" fill="#f9f6ff" letter-spacing="-2.3">Superagent<tspan font-weight="bold">OS</tspan></text>
-<text x="921" y="78" font-size="18" fill="#ffc363" font-family="DejaVu Sans Mono, monospace">0.5.0   /   PREVIEW</text>
+<text x="921" y="78" font-size="18" fill="#ffc363" font-family="DejaVu Sans Mono, monospace">0.6.0   /   PREVIEW</text>
   <rect x="54" y="144" width="1092" height="378" rx="15" fill="#0a0811" stroke="#44354f"/>
   <path d="M54 198h1092" stroke="#342a40"/>
 <text x="84" y="178" font-size="17" fill="#ffac35" font-family="DejaVu Sans Mono, monospace">01</text>
@@ -40,10 +40,10 @@
 <text x="174.3" y="238" font-size="20" fill="#cc62fa" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">//</text>
 <text x="198.4" y="238" font-size="20" fill="#ffcb55" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">\\  . '</text>
 <text x="330.8" y="238" font-size="20" fill="#ffffff" font-family="DejaVu Sans Mono, monospace" xml:space="preserve" font-weight="bold">SuperagentOS</text>
-<text x="499.4" y="238" font-size="20" fill="#e7e2ec" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">0.5.0  /  x86_64</text>
+<text x="499.4" y="238" font-size="20" fill="#e7e2ec" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">0.6.0  /  x86_64</text>
 <text x="162.2" y="263" font-size="20" fill="#cc62fa" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">//</text>
 <text x="210.4" y="263" font-size="20" fill="#ffcb55" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">\\  .</text>
-<text x="330.8" y="263" font-size="20" fill="#e7e2ec" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">The Agent Operating System for Autonomous Intelligence.</text>
+<text x="330.8" y="263" font-size="20" fill="#e7e2ec" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">The Agent Operating System for Recursive Intelligence.</text>
 <text x="150.2" y="288" font-size="20" fill="#cc62fa" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">//  ></text>
 <text x="222.4" y="288" font-size="20" fill="#ffcb55" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">\\</text>
 <text x="138.2" y="313" font-size="20" fill="#ff5b56" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">//</text>
@@ -64,10 +64,10 @@
 <text x="162.2" y="642" font-size="20" fill="#af5fff" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">▄██</text>
 <text x="198.4" y="642" font-size="20" fill="#ffaf00" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">▐█▄  ▪ ▀</text>
 <text x="354.9" y="642" font-size="20" fill="#ffffff" font-family="DejaVu Sans Mono, monospace" xml:space="preserve" font-weight="bold">SuperagentOS</text>
-<text x="523.4" y="642" font-size="20" fill="#e7e2ec" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">0.5.0  /  System</text>
+<text x="523.4" y="642" font-size="20" fill="#e7e2ec" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">0.6.0  /  System</text>
 <text x="150.2" y="667" font-size="20" fill="#af5fff" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">▄██▀</text>
 <text x="210.4" y="667" font-size="20" fill="#ffaf00" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">▀██▄  ▪</text>
-<text x="354.9" y="667" font-size="20" fill="#e7e2ec" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">The Agent Operating System for Autonomous Intelligence.</text>
+<text x="354.9" y="667" font-size="20" fill="#e7e2ec" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">The Agent Operating System for Recursive Intelligence.</text>
 <text x="138.2" y="692" font-size="20" fill="#af5fff" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">▄██▀</text>
 <text x="198.4" y="692" font-size="20" fill="#ff5faf" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">▀█▄</text>
 <text x="234.5" y="692" font-size="20" fill="#ffaf00" font-family="DejaVu Sans Mono, monospace" xml:space="preserve">▀██▄</text>
