@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Stage verified 0.5.0 release assets
+on:
+  push:
+    branches: ['release/stage-v0.5.0']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    if: github.repository == 'SuperagenticAI/SuperagentOS'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Check commit and signed-in repository, download tested media and populate draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=27e3a1d0bdabcd6350d83816f42967cd574e76ce
+          api="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$api/actions/runs/51947150970" --jq '.head_sha + "-" + .conclusion')" = "$sha-success"
+          test "$(gh api "$api/releases/498443236" --jq '[.tag_name,.target_commitish,(.draft|tostring)]|join(" ")')" = "v0.5.0 $sha true"
+          gh run download 51947150970 -n superagentos-amd64 -D amd64
+          gh run download 51947150970 -n superagentos-arm64 -D arm64
+          cp amd64/saos-vm-linux.tar.gz release-assets/
+          for arch in amd64 arm64; do
+            (cd "$arch" && sha256sum -c *.sha256)
+            cp "$arch"/*.iso "$arch"/*.qcow2 "$arch"/*.tsv "$arch"/*.json release-assets/
+          done
+          cd release-assets
+          sha256sum -c SHA256SUMS
+          for asset in *; do
+            if gh api "$api/releases/498443236" --jq '.assets[].name' | grep -Fxq "$asset"; then
+              continue
+            fi
+            gh release upload v0.5.0 "$asset" --repo "$GITHUB_REPOSITORY"
+          done
