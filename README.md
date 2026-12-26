@@ -109,7 +109,7 @@ Expect software emulation to take considerably longer.
 pull requests and manual dispatch. Each architecture has its own runner and
 artifact. Upload requires template identity checks, independent overlays,
 root growth, two consecutive installer boots, installation, disk-only boot,
-reboot, persistent memory and recursive branch recovery. Public QA fixtures
+reboot, persistent memory and recursive branch recovery after a forced VM stop. Public QA fixtures
 must accept the correct programs and reject forged output and lost state. Each image is
 accompanied by its package manifest, benchmark samples and SHA-256 file.
 CI additionally uses a pinned test-only Codex CLI and an offline model fixture. See

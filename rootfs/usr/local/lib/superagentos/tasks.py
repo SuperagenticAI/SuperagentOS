@@ -15,7 +15,7 @@ import uuid
 from pathlib import Path
 
 import workspaces
-from state import database, digest, event, identifier, name, state_dir
+from state import database, digest, event, flush_directory, identifier, name, state_dir
 
 
 MAX_REPLY = 64 * 1024
@@ -111,11 +111,23 @@ def collect(files, cwd, run, task):
         size = source.stat().st_size
         if size > 64 * 1024**2:
             raise ValueError("artifact exceeds 64 MiB")
-        dest = state_dir("artifacts") / run / task / uuid.uuid4().hex
+        base = state_dir()
+        dest = base / "artifacts" / run / task / uuid.uuid4().hex
         dest.mkdir(mode=0o700, parents=True)
         path = dest / source.name
-        shutil.copyfile(source, path)
-        result.append(dict(file=item, path=str(path), size=path.stat().st_size, sha256=digest(path)))
+        # The SQLite commit must never make a completed node visible before
+        # its artifact bytes and all newly created directory entries are durable.
+        with source.open("rb") as reader, path.open("xb") as saved:
+            shutil.copyfileobj(reader, saved)
+            saved.flush()
+            if saved.tell() != size:
+                raise ValueError("artifact size changed during capture")
+            os.fsync(saved.fileno())
+        for directory in path.parents:
+            flush_directory(directory)
+            if directory == base:
+                break
+        result.append(dict(file=item, path=str(path), size=size, sha256=digest(path)))
     return result
 
 

@@ -33,6 +33,14 @@ def name(value):
     return value
 
 
+def flush_directory(directory):
+    fd = os.open(directory, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def save(path, value):
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
         try:
@@ -40,6 +48,7 @@ def save(path, value):
             f.flush()
             os.fsync(f.fileno())
             os.replace(f.name, path)
+            flush_directory(path.parent)
         finally:
             Path(f.name).unlink(missing_ok=True)
 
@@ -61,6 +70,7 @@ def database(kind):
         with path.with_suffix(".init").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=FULL")
         conn.execute("PRAGMA foreign_keys=ON")
         with conn:
             yield conn

@@ -2,7 +2,9 @@
 """Durability, worker budgets and task-scoped branch checks."""
 
 from pathlib import Path
+import sys
 import unittest
+from unittest.mock import patch
 
 from primitives import Case
 
@@ -77,6 +79,19 @@ else: print(json.dumps({"children":["bad"]}))
         self.assertEqual(result["result"], "collected")
         self.assertEqual(result["failed_tasks"], ["0.0"])
         self.assertEqual(self.invoke("task", "show", result["run"])["tasks"]["0.0"]["status"], "failed")
+
+    def test_artifact_sync_failure_never_publishes_completion(self):
+        sys.path.insert(0, str(Path("rootfs/usr/local/lib/superagentos").resolve()))
+        try:
+            import tasks
+        finally:
+            sys.path.pop(0)
+        (self.path / "test").write_bytes(b"data")
+        for barrier in ("os.fsync", "flush_directory"):
+            with self.subTest(barrier=barrier), patch.object(tasks, "state_dir", return_value=self.state), \
+                    patch("tasks." + barrier, side_effect=OSError("failed sync")):
+                with self.assertRaisesRegex(OSError, "failed sync"):
+                    tasks.collect(["test"], self.path, "run", "0")
 
     def test_reject_external_artifact(self):
         worker = self.script("w", """print(json.dumps({"result":"x","artifacts":["../w"]}))""")

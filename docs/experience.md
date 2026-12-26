@@ -132,8 +132,14 @@ Without a named project, invocations share the original working directory.
 For large outputs return `{"result":"ready","artifacts":["build/output"]}`.
 Paths must resolve to regular files in the node's directory tree. Each node
 can return up to eight files of up to 64 MiB each. The supervisor keeps a
-copy and supplies a path, size and digest to the parent. Read only the
-relevant slice with `saos context read FILE --offset 1048576 --limit 4096`.
+copy and supplies a path, size and digest to the parent. It flushes each
+artifact and its directory entries before committing a completed node to
+SQLite. If the flush fails the node cannot report success. A crash before
+the database commit can leave an unreferenced copy. This guarantee covers
+declared artifact copies only. Workers remain responsible for persistence
+of arbitrary workspace edits and for safely retrying external operations.
+
+Read only the relevant slice with `saos context read FILE --offset 1048576 --limit 4096`.
 Add `--base64` for binary data. Workers can combine slices with ordinary
 Python code and further subcalls. The machine runs no model loop.
 

@@ -41,6 +41,15 @@ key and files still work. It then temporarily moves the authorized key inside
 the disposable VM and checks that enrollment stays closed. See the
 [benchmark definition](vm.md#measurements) for the JSON outputs.
 
+The VM test also starts a task with two OverlayFS branches. The first child
+returns an artifact and the second stays active. After observing both states,
+the host stops QEMU through its monitor without asking the guest to shut down.
+The same instance must resume with the first child unchanged, verified bytes
+available to its parent and a different boot ID for the second child. No
+explicit guest sync is allowed between task start and the forced stop. This
+tests guest crash recovery. Host power loss and device write caches are
+outside this test.
+
 Run `make smoke` to test an existing artifact. For the same Codex gate used in
 CI, point `CODEX_ARCHIVE` at the appropriate unmodified npm tarball. The guest
 checks its pinned SHA-256 before extracting the CLI. For example, on AMD64 use

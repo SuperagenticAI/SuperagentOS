@@ -66,6 +66,7 @@ start small second --network restricted
 SAOS_TEST_INSTANCE=small python3 tests/broker.py -v
 "$launcher" ssh small bash -se < tests/overlay.sh
 "$launcher" ssh small test ! -e /work/persisted
+bash tests/interrupt.sh
 "$launcher" down small
 # Prove that another valid seed cannot rotate an enrolled machine's key.
 python3 tools/seed.py "$SAOS_VM_HOME/small/id.pub" --output "$SAOS_VM_HOME/large/seed.iso"
