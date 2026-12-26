@@ -19,10 +19,11 @@ root_id=$(cat /proc/sys/kernel/random/uuid)
 esp_id=$(cat /proc/sys/kernel/random/uuid)
 # This tree is preconfigured. Preserve its service policy instead of running
 # preset-all and Debian's competing sshd-keygen on a missing machine-id.
-# PID 1 still generates a new ID. The explicit marker gates enrollment.
+# With no machine-id file, PID 1 needs a writable root to create one
+# before networkd starts. The explicit marker gates enrollment.
 cat > "$root/tmp/disk.cfg" <<CFG
 search --no-floppy --fs-uuid --set=root $root_id
-linux /vmlinuz root=UUID=$root_id ro rootwait systemd.condition_first_boot=no console=tty0 console=$serial,115200n8
+linux /vmlinuz root=UUID=$root_id rw rootwait systemd.condition_first_boot=no console=tty0 console=$serial,115200n8
 initrd /initrd.img
 boot
 CFG

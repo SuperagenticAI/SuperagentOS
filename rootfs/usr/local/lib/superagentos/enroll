@@ -22,8 +22,13 @@ if [[ -e $marker ]]; then
     echo "$result"
     if ((rc != 0)) && [[ $rc != 1 || $result != *NOCHANGE:* ]]; then exit 1; fi
     resize2fs /dev/vda2
-    ip -brief -4 address
-    stat -c '%n %U:%G %a' / /work /etc/superagentos
+    # Report early DHCP failures on the local console before SSH is available.
+    if ! ip -4 route show default | grep -qw default; then
+        ip -brief address
+        networkctl --no-pager list || true
+        journalctl -b -u systemd-networkd.service --no-pager -n 12 || true
+    fi
+    [[ -s /etc/machine-id ]] || { echo 'Missing boot-time machine ID.' >&2; exit 1; }
 elif [[ ! -s $key ]] && { ! grep -qw 'boot=live' /proc/cmdline || [[ ! -f /run/live/medium/live/SuperagentOS ]]; }; then
     echo 'No operator key. Enrollment is closed on this installed disk.' >&2
     exit 1
