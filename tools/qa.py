@@ -7,6 +7,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import resource
 import subprocess
 import sys
@@ -17,6 +18,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import vm as transport
+import evidence
+import service
 
 MAX_IO = 64 * 1024
 MAX_ARTIFACT = 32 * 1024 * 1024
@@ -47,6 +50,8 @@ def unique_fields(pairs):
 
 def cases(data):
     suite = json.loads(data, object_pairs_hook=unique_fields)
+    if isinstance(suite, dict):
+        return service.validate(suite)
     if not isinstance(suite, list) or not 1 <= len(suite) <= 100:
         raise ValueError("expected 1 to 100 checks")
     for case in suite:
@@ -57,22 +62,23 @@ def cases(data):
     return suite
 
 
-def limit_output():
+def limit_output(limit=MAX_IO):
     # Bound the controller's temporary file even if the program floods stdout.
-    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_IO + 1, MAX_IO + 1))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (limit + 1, limit + 1))
 
 
 class Guest:
     def __init__(self, work, port, env):
         self.work = work
         self.env = env
+        self.port = port
         self.ssh = transport.ssh_args(port)
 
-    def remote(self, command, data=b"", timeout=45):
+    def remote(self, command, data=b"", timeout=45, limit=MAX_IO):
         with tempfile.TemporaryFile(dir=self.work) as output:
             proc = subprocess.run([*self.ssh, command], input=data, cwd=self.work,
                                   env=self.env, stdout=output, stderr=DEVNULL,
-                                  timeout=timeout, preexec_fn=limit_output)
+                                  timeout=timeout, preexec_fn=lambda: limit_output(limit))
             output.seek(0)
             return proc.returncode, output.read()
 
@@ -114,8 +120,16 @@ def machine(args):
                     [sys.executable, "-I", seed, "id.pub", "--output", "seed.iso"]):
             subprocess.run(cmd, cwd=work, env=env, check=True, stdout=DEVNULL,
                            stderr=DEVNULL, timeout=30)
-        (work / "os.iso").symlink_to(args.iso.resolve(strict=True))
-        cmd = transport.vm_args(args.arch, work, live=True)
+        disk = args.iso.suffix == ".qcow2"
+        if disk:
+            subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2",
+                            "-b", args.iso.resolve(strict=True), "instance.qcow2"],
+                           cwd=work, env=env, check=True, stdout=DEVNULL, stderr=DEVNULL, timeout=30)
+        else:
+            (work / "os.iso").symlink_to(args.iso.resolve(strict=True))
+        cmd = transport.vm_args(args.arch, work, live=not disk, restricted=True)
+        if disk:
+            cmd.extend(["-uuid", str(uuid.uuid4())])
         proc = subprocess.Popen(cmd, cwd=work, env=env, stdin=DEVNULL, stdout=DEVNULL,
                                 stderr=DEVNULL)
         try:
@@ -128,7 +142,8 @@ def machine(args):
             guest = Guest(work, transport.endpoint(work), env)
             while time.monotonic() < deadline and proc.poll() is None:
                 try:
-                    code, _ = guest.remote("grep -qw boot=live /proc/cmdline && sudo -n true")
+                    probe = "! grep" if disk else "grep"
+                    code, _ = guest.remote(probe + " -qw boot=live /proc/cmdline && sudo -n true")
                     if code == 0 and proc.poll() is None:
                         break
                 except subprocess.TimeoutExpired:
@@ -136,6 +151,7 @@ def machine(args):
                 time.sleep(2)
             else:
                 raise RuntimeError("boot failed")
+            (work / "seed.iso").unlink(missing_ok=True)
             yield guest
         finally:
             proc.kill()
@@ -159,34 +175,54 @@ def verify(args, record):
         record["image_sha256"] = hashlib.file_digest(image, "sha256").hexdigest()
     if args.iso_sha256.lower() != record["image_sha256"]:
         raise ValueError("wrong image")
+    http = isinstance(suite, dict)
+    if http and args.iso.suffix != ".qcow2":
+        raise ValueError("HTTP QA requires a clean QCOW2 template")
+    record["adapter"] = "http" if http else "cli"
+    if args.revision:
+        if not re.fullmatch("[0-9a-f]{40,64}", args.revision):
+            raise ValueError("invalid revision")
+        record["revision"] = args.revision
+    if args.topic is not None:
+        record["phase"] = "budget"
+        record["attempt"] = evidence.reserve(args.evidence, args.topic, args.attempts)
     record["phase"] = "boot"
     with machine(args) as vm:
         record["phase"] = "delivery"
         vm.install(artifact)
         record["phase"] = "checks"
         record["checks"] = []
-        for index, case in enumerate(suite):
-            code, actual = vm.evaluate(case["stdin"].encode())
-            passed = code == 0 and actual == case["stdout"].encode()
-            record["checks"].append(dict(index=index, passed=passed, exit=code,
-                                         stdout_sha256=sha(actual)))
+        if http:
+            service.evaluate(vm, suite["checks"], record["checks"])
+        else:
+            for index, case in enumerate(suite):
+                code, actual = vm.evaluate(case["stdin"].encode())
+                passed = code == 0 and actual == case["stdout"].encode()
+                record["checks"].append(dict(index=index, passed=passed, exit=code,
+                                             stdout_sha256=sha(actual)))
     record["phase"] = "finished"
     return "pass" if all(check["passed"] for check in record["checks"]) else "fail"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("artifact", "suite", "iso", "evidence"):
+    parser.add_argument("--iso", "--image", type=Path, required=True)
+    parser.add_argument("--sign-key", type=Path)
+    parser.add_argument("--revision")
+    parser.add_argument("--topic")
+    parser.add_argument("--attempts", type=int, default=3)
+    for name in ("artifact", "suite", "evidence"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--sha256", required=True, help="expected artifact SHA-256")
-    parser.add_argument("--iso-sha256", required=True, help="independently trusted ISO SHA-256")
+    parser.add_argument("--iso-sha256", "--image-sha256", required=True)
     parser.add_argument("--arch", required=True, choices=("amd64", "arm64"))
     args = parser.parse_args()
     os.umask(0o077)
     record = dict(schema=1, id=uuid.uuid4().hex, arch=args.arch, started=int(time.time()))
     try:
         verdict = verify(args, record)
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, RuntimeError, TypeError, RecursionError, AttributeError,
+            subprocess.SubprocessError) as exc:
         record["error"] = type(exc).__name__
         verdict = "inconclusive"
     record.update(verdict=verdict, finished=int(time.time()))
@@ -196,7 +232,9 @@ def main():
             json.dump(record, report, sort_keys=True)
             report.flush()
             os.fsync(report.fileno())
-    except OSError:
+        if args.sign_key and record["phase"] == "finished":
+            evidence.sign(record, args.evidence / (record["id"] + ".intoto.json"), args.sign_key)
+    except (OSError, ValueError, subprocess.SubprocessError):
         verdict = "inconclusive"
     # Deliberately omit all case details, internal errors and policy identifiers.
     print(json.dumps(dict(id=record["id"], artifact_sha256=record.get("artifact_sha256"),

@@ -21,7 +21,7 @@ Builder machine                 Private QA controller         Fresh test VM
 ```
 
 [tools/qa.py](../tools/qa.py) runs on a dedicated Linux controller. Use
-reviewed, pinned copies of it, [tools/vm.py](../tools/vm.py) and
+reviewed, pinned copies of it, `service.py`, `evidence.py`, [tools/vm.py](../tools/vm.py) and
 [tools/seed.py](../tools/seed.py) from the
 same trusted revision. No QA controller or acceptance suite is installed in
 the guest. A source PR can change public tests in this repository. Those
@@ -31,7 +31,7 @@ owner, review process and release cadence.
 A candidate is one executable file (native binary or script with a shebang),
 up to 32 MiB, that reads stdin and writes stdout. There is no dependency
 installation, archive extraction or execution of candidate code on the
-controller. This first adapter covers CLI behavior only.
+controller. The CLI adapter is described first. The service adapter is below.
 
 The controller verifies the artifact digest, pins the ISO digest, boots
 read-only media with a fresh enrollment key, copies the bytes and compares
@@ -116,7 +116,7 @@ template. The normal image workflow uses **public synthetic fixtures only**.
 
 1. Create a separate private QA repository. Limit access to QA maintainers,
    protect the default branch and restrict workflow changes. Copy the reviewed
-   `qa.py`, `vm.py` and `seed.py` under `tools/`, the template to
+   `qa.py`, `evidence.py`, `service.py`, `vm.py` and `seed.py` under `tools/`, the template to
    `.github/workflows/private-qa.yml` and your private suite to
    `private/suite.json`. Never copy that suite into a public workflow or a
    builder checkout.
@@ -124,7 +124,8 @@ template. The normal image workflow uses **public synthetic fixtures only**.
    (trusted HTTPS location accessible to the runner) and `QA_ISO_SHA256`
    (approved AMD64 ISO digest). Configure separate secrets `CANDIDATE_READER`
    with source contents read and `STATUS_WRITER` with source commit statuses
-   write. Keep both unavailable to builders. Use a dedicated status identity.
+   write. Store a dedicated private key as `QA_SIGNING_KEY` and pin its
+   Ed25519 public key at `private/controller.pub`. Keep all secrets unavailable to builders. Use a dedicated status identity.
 3. Dispatch on the QA default branch with the full source commit SHA and
    expected executable SHA-256. This sample fetches a single executable Git
    blob named `candidate` at the root of that exact commit. For a build
@@ -139,3 +140,91 @@ Require the check from the specific trusted app where supported. A context
 name alone cannot authenticate a writer. If other actors can set that status,
 use the protected QA evidence as the authority. A status on one commit
 cannot certify a rebuilt binary, a later merge commit or a changed policy.
+
+## Build and execute on separate machines
+
+The optional `tools/build-candidate.py` accepts a complete, offline Git bundle
+with the requested commit reachable from a branch. On a disposable restricted
+guest it checks out that commit, runs `make candidate` and returns one file.
+The bundle and executable are limited to 32 MiB each. The make target must
+produce a self-contained executable named `candidate` in at most five
+minutes. Supply the approved disk and bundle digests independently.
+
+```sh
+python3 -I tools/build-candidate.py --arch amd64 \
+  --image "$DISK" --image-sha256 "$IMAGE_SHA" \
+  --bundle input.bundle --sha256 "$BUNDLE_SHA" --revision "$COMMIT" \
+  --output submitted-program
+```
+
+Treat the resulting file as untrusted. The builder has no private QA data
+and can choose its output. An authoritative source-to-binary binding requires
+a trusted build pipeline. Preserve the returned artifact digest and transfer
+only the candidate bytes and their provenance to QA. Do not run those bytes
+on the controller.
+
+## HTTP, crash and reboot checks
+
+Use the same controller with `--image TEMPLATE.qcow2 --image-sha256 HEX`.
+The HTTP adapter boots a fresh disposable overlay and starts the candidate
+under a dynamic user in `/var/lib/saos-candidate`. Listen on
+`127.0.0.1:8080` inside the guest. Use the working directory for durable
+state. QEMU networking is restricted. The controller makes each HTTP request
+over a private SSH forward. A single submission intentionally shares state
+across requests. The VM and its disk are destroyed afterward.
+
+```json
+{"adapter":"http","checks":[
+  {"method":"POST","path":"/value","body":{"cents":1700},"status":201,"text":"saved"},
+  {"action":"crash"},
+  {"path":"/value","status":200,"json":{"cents":1700},"max_ms":5000},
+  {"action":"reboot"},
+  {"path":"/value","status":200,"json":{"cents":1700}}
+]}
+```
+
+The controller compares exact text or JSON, checks elapsed time when
+requested, and stops at the first failed case. A crash requires a replacement
+process. A reboot requires a different Linux boot ID, the original SSH host
+key and a successful service start. Include a subsequent request to establish
+what survived. Test with `make service-smoke`.
+
+For optional static page checks, install Playwright and its Firefox build
+in a separate trusted QA environment. Use a `dom` expectation such as
+`{"selector":"main h1","text":"Invoice"}` in place of `json`. A fresh
+headless Firefox context inspects the response offline, with JavaScript,
+service workers and external requests disabled. This tests server-rendered
+content. It does not exercise interactive JavaScript or remote assets.
+Neither Firefox nor Playwright is shipped in the OS.
+
+## Signed evidence and repeat attempts
+
+The QA owner provisions an Ed25519 signing key on the controller and distributes
+its public key independently. Use a dedicated key distinct from SSH login keys.
+The optional topic is assigned by the controller. Set the same topic for all
+revisions of a protected change. Its SQLite counter is local to the evidence
+directory, which must persist across attempts. Fresh CI runners need a trusted
+external retry policy or persistent storage. Attempts including infrastructure
+failures count once the budget is reserved. A budget error is inconclusive.
+
+```sh
+python3 -I tools/qa.py --arch amd64 --suite private/suite.json \
+  --artifact submitted-program --sha256 "$ARTIFACT_SHA" \
+  --image "$DISK" --image-sha256 "$IMAGE_SHA" --revision "$COMMIT" \
+  --topic "$CHANGE" --attempts 3 --sign-key "$QA_KEY" \
+  --evidence private/evidence > receipt.json
+id=$(jq -er .id receipt.json)
+python3 -I tools/evidence.py "private/evidence/$id.intoto.json" \
+  --public-key private/controller.pub --receipt "$id" --revision "$COMMIT" \
+  --sha256 "$ARTIFACT_SHA" --suite-sha256 "$SUITE_SHA" --image-sha256 "$IMAGE_SHA"
+```
+
+Use trusted expected hashes at the release gate. Require both commands to
+succeed and match the fresh receipt. Completed checks produce an in-toto
+Statement v1 with a SuperagentOS predicate. A detached OpenSSH signature
+covers the exact statement bytes under the `superagentos.qa.v1` namespace.
+This is a signed statement with a custom predicate, without a DSSE envelope.
+The private statement contains case metadata and hashes. Do not publish it
+or let a builder choose the signing key, trust root, suite or allowed image.
+A signature attests to a controller's record. It cannot establish test
+coverage beyond the assertions that controller performed.

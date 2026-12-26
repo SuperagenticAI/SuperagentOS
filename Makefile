@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 .DEFAULT_GOAL := help
-.PHONY: help iso seed smoke qa-smoke vm-smoke check verify
+.PHONY: help iso seed smoke qa-smoke service-smoke vm-smoke check verify
 help:
 	@echo "make check            Run offline checks without a VM"
+	@echo "make service-smoke    Verify HTTP, crash, reboot and signed evidence"
 	@echo "make verify           Inspect ISO and QCOW2 media without mounting"
 	@printf '%s\n' 'make iso              Build on a dedicated native Linux runner as root' \
 	  'make seed KEY=…       Make an enrollment ISO from one Ed25519 public key' \
@@ -19,6 +20,8 @@ vm-smoke:
 	bash tests/vm.sh
 qa-smoke:
 	bash tests/qa-boot.sh
+service-smoke:
+	bash tests/service-boot.sh
 check:
 	@for f in build/*.sh tests/*.sh rootfs/usr/local/lib/superagentos/enroll; do bash -n "$$f" || exit 1; done
 	python3 tests/check.py -v

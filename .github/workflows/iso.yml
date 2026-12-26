@@ -78,6 +78,11 @@ jobs:
         run: |
           set -o pipefail
           make qa-smoke 2>&1 | tee out/qa-test.log
+      - name: Verify service recovery and controller-signed evidence
+        shell: bash
+        run: |
+          set -o pipefail
+          make service-smoke 2>&1 | tee out/service-test.log
       - name: Save test diagnostics
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -87,6 +92,7 @@ jobs:
             out/boot-test.log
             out/vm-test.log
             out/qa-test.log
+            out/service-test.log
             out/test-*/*.log
           retention-days: 14
       - name: Save boot-tested media

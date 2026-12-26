@@ -113,6 +113,42 @@ class Verification(unittest.TestCase):
             remote.return_value = (-25, b"x" * (qa.MAX_IO + 1))
             self.assertEqual(guest.evaluate(b"")[0], 1)
 
+    def test_signatures_bind_every_input(self):
+        key = self.evidence.parent / "signer"
+        other = self.evidence.parent / "other"
+        for path in [key, other]:
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", path],
+                           check=True)
+        self.argv.extend(["--sign-key", str(key), "--revision", "a"*40])
+        record = self.invoke("pass")
+        statement = self.evidence / (record["id"] + ".intoto.json")
+        args = [statement, key.with_suffix(".pub"), record["artifact_sha256"],
+                record["suite_sha256"], record["image_sha256"], "a"*40]
+        self.assertEqual(qa.evidence.verify(*args), record["id"])
+        for i, changed in enumerate((None, other.with_suffix(".pub"), "0"*64, "0"*64, "0"*64, "b"*40)):
+            if changed:
+                with self.assertRaises((ValueError, subprocess.CalledProcessError)):
+                    qa.evidence.verify(*args[:i], changed, *args[i+1:])
+        statement.write_bytes(statement.read_bytes()+b" ")
+        with self.assertRaises(subprocess.CalledProcessError):
+            qa.evidence.verify(*args)
+
+    def test_budget_survives_invocations(self):
+        self.argv += ["--topic", "pr-1", "--attempts", "1"]
+        self.assertEqual(self.invoke("pass")["attempt"], 1)
+        self.assertEqual(self.invoke("inconclusive")["phase"], "budget")
+        self.assertEqual(self.machine.call_count, 1)
+
+    def test_http_requires_disk_and_valid_cases(self):
+        for case in ({"action": "unknown"}, {"path": "//x", "status": 200, "text": ""},
+                     {"path": "/", "status": 200}, {"action": "crash"}):
+            with self.assertRaises(ValueError):
+                qa.cases(json.dumps({"adapter": "http", "checks": [case]}))
+        self.suite.write_text(json.dumps({"adapter": "http", "checks": [
+            {"path": "/", "status": 200, "text": "secret"}]}))
+        self.assertEqual(self.invoke("inconclusive")["phase"], "image")
+        self.machine.assert_not_called()
+
     def test_network_and_mounts(self):
         with patch.object(qa.transport.shutil, "copyfile"), tempfile.TemporaryDirectory() as temp:
             cmd = qa.transport.vm_args("amd64", Path(temp), live=True)

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Install ONLY in a separate, private QA repository. See docs/verification.md.
-name: Independent CLI verification
+name: Independent signed CLI verification
 on:
   workflow_dispatch:
     inputs:
@@ -78,16 +78,30 @@ jobs:
         id: qa
         env:
           ISO_SHA: ${{ vars.QA_ISO_SHA256 }}
+          SIGNING_KEY: ${{ secrets.QA_SIGNING_KEY }}
         run: |
+          umask 077
+          key="$RUNNER_TEMP/qa_signing_key"
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          unset SIGNING_KEY
           rc=0
           python3 -I tools/qa.py --arch amd64 --suite private/suite.json \
             --artifact "$RUNNER_TEMP/program" --sha256 "$EXPECTED" \
             --iso "$RUNNER_TEMP/qa.iso" --iso-sha256 "$ISO_SHA" \
+            --revision "$REVISION" --sign-key "$key" \
             --evidence "$RUNNER_TEMP/evidence" > "$RUNNER_TEMP/receipt" || rc=$?
           verdict=$(jq -er --arg expected "$EXPECTED" \
             'select(.artifact_sha256 == $expected) | .verdict' "$RUNNER_TEMP/receipt")
           case "$rc:$verdict" in
-            0:pass|1:fail) echo "verdict=$verdict" >> "$GITHUB_OUTPUT" ;;
+            0:pass)
+              receipt=$(jq -er '.id' "$RUNNER_TEMP/receipt")
+              python3 -I tools/evidence.py "$RUNNER_TEMP/evidence/$receipt.intoto.json" \
+                --public-key private/controller.pub --revision "$REVISION" --receipt "$receipt" \
+                --sha256 "$EXPECTED" --image-sha256 "$ISO_SHA" \
+                --suite-sha256 "$(sha256sum private/suite.json | cut -d' ' -f1)" > /dev/null
+              echo "verdict=pass" >> "$GITHUB_OUTPUT" ;;
+            1:fail) echo "verdict=fail" >> "$GITHUB_OUTPUT" ;;
             *) exit 2 ;;
           esac
       - name: Retain evidence inside this private QA repository
@@ -95,7 +109,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: evidence-${{ inputs.commit }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/evidence/*.json
+          path: ${{ runner.temp }}/evidence/*
           retention-days: 14
           if-no-files-found: error
   report:

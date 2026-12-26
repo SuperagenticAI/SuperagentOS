@@ -57,9 +57,9 @@ files. The [launcher guide](docs/vm.md) covers storage, trust and recovery.
   filesystem and detects changes to the files they depend on.
 - **[Recursive tasks](docs/experience.md)** let an operator-selected executable
   delegate work, process child results and leave an inspectable task tree.
-- **[Independent verification](docs/verification.md)** runs a submitted CLI
-  program in a fresh VM. The QA operator owns the test suite, expectations,
-  comparison and evidence on a separate machine. The builder receives a verdict.
+- **[Independent verification](docs/verification.md)** tests a submitted CLI
+  program or HTTP service in a fresh VM. The QA operator owns the test suite, expectations,
+  comparison and signed evidence on a separate machine. The builder receives a verdict.
   A [private GitHub Actions template](examples/private-qa.yml) can post a
   commit status without sharing tests with the source repository.
 
@@ -87,6 +87,7 @@ make verify
 make vm-smoke
 make smoke
 make qa-smoke
+make service-smoke
 ```
 
 `make iso` builds both formats from the same fresh Debian tree.
