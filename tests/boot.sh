@@ -57,7 +57,7 @@ start() {
     phase=$1
     shift
     echo "Booting $arch $phase with ${accel[*]}"
-    "$emulator" -machine "$machine" "${accel[@]}" -m 3072 -smp 2 \
+    "$emulator" -machine "$machine" "${accel[@]}" -m 3072 -smp 2 -device virtio-rng-pci \
         -display none -vga none -monitor none -serial "file:$logs/$phase.log" \
         -drive if=pflash,format=raw,readonly=on,file="${fw}_CODE${suffix}.fd" \
         -drive if=pflash,format=raw,file="$state/vars.fd" \
@@ -160,9 +160,11 @@ INSTALLED
 guest 'cat > /work/worker && chmod 700 /work/worker' < examples/sum-worker.py
 guest 'bash -seuo pipefail' <<'TASK'
 cd /work
+saos exec --inline 2 -- bash -c 'echo execution-test' > execution.json
+jq -e '.exit_code == 0 and .inline_truncated' execution.json
 saos task run '1 100' --worker ./worker --max-depth 2 > run.json
 jq -e '.result == "5050" and .status == "completed"' run.json
-saos memory put sum --source result < run.json
+saos memory put sum --tag invoice --source result < run.json
 TASK
 guest "cat > /work/protocols.py && python3 /work/protocols.py -v" < tests/protocols.py
 if [[ -n ${CODEX_ARCHIVE:-} ]]; then
@@ -176,6 +178,10 @@ guest 'bash -seuo pipefail' <<'REBOOT'
 saos info | jq -e '.live == false and .passwordless_root'
 cmp /work/machine /etc/machine-id
 cd /work
+action=$(jq -r .run execution.json)
+saos output "$action" | jq -e '.data == "execution-test\n"'
+saos trace export "$action" | jq -se '.[-1].event == "exec.end"'
+saos memory search completed --tag invoice | jq -e '.[0].key == "sum"'
 test "$(cat result)" = 5050
 saos memory get sum | jq -e '(.stale == false) and (.value | fromjson | .result == "5050")'
 saos task show "$(jq -r .run run.json)" | jq -e '.status == "completed" and (.tasks | length == 7)'

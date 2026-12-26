@@ -23,6 +23,8 @@ check:
 	@for f in build/*.sh tests/*.sh rootfs/usr/local/lib/superagentos/enroll; do bash -n "$$f" || exit 1; done
 	python3 tests/check.py -v
 	python3 tests/experience.py -v
+	python3 tests/primitives.py -v
+	python3 tests/broker.py Broker.test_policy -v
 	python3 tests/verification.py -v
 	python3 tests/template.py -v
 	PATH="$(CURDIR)/rootfs/usr/local/bin:$$PATH" python3 tests/protocols.py -v

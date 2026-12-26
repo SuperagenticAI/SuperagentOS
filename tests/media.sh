@@ -38,7 +38,7 @@ if grep -E '/(authorized_keys|ssh_host_.*_key|random-seed)$' "$tmp/list"; then
     echo "Found embedded machine identity" >&2
     exit 1
 fi
-for program in bin/saos bin/saos-probe sbin/sa-install lib/superagentos/{enroll,memory.py,tasks.py}; do
+for program in bin/saos bin/saos-probe sbin/sa-install lib/superagentos/{enroll,memory.py,tasks.py,execution.py,state.py,workspaces.py,request.py}; do
     unsquashfs -cat "$fs" "usr/local/$program" | cmp "rootfs/usr/local/$program" -
 done
 echo "PASS $name: EFI, filesystem, manifest, identity and guest programs"

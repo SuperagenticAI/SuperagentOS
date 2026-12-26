@@ -103,9 +103,10 @@ with the receipt before caching. Keep QA's authoritative evidence separate.
 
 ## Storage and trace access
 
-JSON lives under `~/.local/state/superagentos/{memory,tasks}` on the installed
+SQLite notes and task records live under `~/.local/state/superagentos/` on the installed
 filesystem, or under `SAOS_STATE_DIR` if set. Files are account-private and
 mutable by the operator and root. Memory values and task traces are independent.
+See [the CLI guide](primitives.md) for search, expiration, Git and migration.
 Forgetting a note leaves task records intact. Export a trace with
 `saos task show RUN_ID > trace.json`. Remove a finished task's JSON file to
 delete its local trace. The trace retains the tree, status, goals, limits,

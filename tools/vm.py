@@ -70,16 +70,16 @@ def pin_host(work, deadline, *, diagnostic=False):
     raise TimeoutError("no enrollment key on serial console")
 
 
-def ssh_args(port):
+def ssh_args(port, *, forward=False):
     return ["ssh", "-T", "-F", "/dev/null", "-i", "id", "-p", str(port),
             "-o", "IdentityAgent=none", "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
             "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=yes",
             "-o", "HostKeyAlias=saos-instance", "-o", "GlobalKnownHostsFile=/dev/null",
-            "-o", "UserKnownHostsFile=known", "-o", "ClearAllForwardings=yes",
+            "-o", "UserKnownHostsFile=known", "-o", "ClearAllForwardings=" + ("no" if forward else "yes"),
             "agent@127.0.0.1"]
 
 
-def vm_args(arch, work, *, live=False):
+def vm_args(arch, work, *, live=False, restricted=False, cid=None):
     if arch == "amd64":
         emulator, machine = "qemu-system-x86_64", "q35"
         firmware = Path(os.getenv("OVMF_DIR", "/usr/share/OVMF"))
@@ -96,9 +96,9 @@ def vm_args(arch, work, *, live=False):
         accel = ["-accel", "kvm"] + accel
     if os.getenv("QEMU_DATA"):
         accel.extend(["-L", os.environ["QEMU_DATA"]])
-    restrict = "restrict=on," if live else ""
+    restrict = "restrict=on,ipv6=off," if live or restricted else ""
     cmd = [
-        emulator, "-machine", machine, *accel, "-m", "3072", "-smp", "2",
+        emulator, "-machine", machine, *accel, "-m", "3072", "-smp", "2", "-device", "virtio-rng-pci",
         "-display", "none", "-monitor", "none", "-vga", "none",
         "-qmp", "unix:monitor,server=on,wait=off",
         "-chardev", "ringbuf,id=console,size=262144", "-serial", "chardev:console",
@@ -108,6 +108,10 @@ def vm_args(arch, work, *, live=False):
         "-device", "virtio-net-pci,netdev=net0,romfile=",
         "-device", "virtio-scsi-pci,id=scsi",
     ]
+    if cid is not None:
+        if not 3 <= cid <= 4294967294:
+            raise ValueError("invalid VSOCK guest CID")
+        cmd += ["-device", f"vhost-vsock-pci,guest-cid={cid}"]
     if live:
         cmd += ["-no-reboot", "-drive", "if=none,id=live,format=raw,media=cdrom,readonly=on,file=os.iso",
                 "-device", "scsi-cd,drive=live,bus=scsi.0,bootindex=1"]

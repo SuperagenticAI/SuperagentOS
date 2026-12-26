@@ -116,7 +116,7 @@ class Verification(unittest.TestCase):
     def test_network_and_mounts(self):
         with patch.object(qa.transport.shutil, "copyfile"), tempfile.TemporaryDirectory() as temp:
             cmd = qa.transport.vm_args("amd64", Path(temp), live=True)
-            self.assertIn("restrict=on,hostfwd=tcp:127.0.0.1:0-:22", cmd[cmd.index("-netdev") + 1])
+            self.assertIn("restrict=on,ipv6=off,hostfwd=tcp:127.0.0.1:0-:22", cmd[cmd.index("-netdev") + 1])
             self.assertNotIn("-virtfs", cmd)
             self.assertNotIn("-fsdev", cmd)
             self.assertFalse(any(str(self.suite) in arg for arg in cmd))

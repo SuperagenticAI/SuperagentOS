@@ -48,6 +48,11 @@ files. The [launcher guide](docs/vm.md) covers storage, trust and recovery.
 
 ## What the alpha can do
 
+- **[Commands and workspaces](docs/primitives.md)** provide bounded JSON output,
+  trace export, file changes, checkpoints, independent branches and search.
+- **[The host broker](docs/broker.md)** can inject a bearer token for an
+  approved HTTPS operation from a restricted VM.
+
 - **[Persistent memory](docs/experience.md)** stores notes on the installed
   filesystem and detects changes to the files they depend on.
 - **[Recursive tasks](docs/experience.md)** let an operator-selected executable
@@ -70,7 +75,7 @@ On Debian 13, install the native build and test tools.
 ```sh
 sudo apt-get update
 sudo apt-get install --no-install-recommends make curl ca-certificates mmdebstrap \
-  squashfs-tools xorriso mtools python3 openssh-client qemu-utils ipxe-qemu e2fsprogs fdisk
+  squashfs-tools xorriso mtools python3 openssh-client openssl git qemu-utils ipxe-qemu e2fsprogs fdisk
 # AMD64 builders
 sudo apt-get install qemu-system-x86 ovmf
 # For ARM64 builders use qemu-system-arm and qemu-efi-aarch64 instead.

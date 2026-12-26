@@ -1,0 +1,82 @@
+# Working inside a headless machine
+
+The CLI runs as the enrolled operator. The default working area is `/work`.
+All commands in a machine share its trust and administrative privileges.
+Keep private acceptance suites and signing keys on a different machine.
+
+## Run code and request only the relevant output
+
+```sh
+saos workspace create invoices
+saos exec --workspace invoices --timeout 30 --track --inline 128 -- \
+  bash -c 'printf "one\ntwo\nthree\n" | tee result' > receipt.json
+id=$(jq -r .run receipt.json)
+saos output "$id" --lines 2:3 --grep two
+saos output "$id" --stream stderr --offset 0 --limit 4096
+saos output "$id" --stream changes
+saos trace export "$id" > events.jsonl
+```
+
+Commands run directly with stdin closed. Pass a shell explicitly for a pipeline.
+The CLI propagates the command status, reports signals as 128 plus signal
+number and returns 124 for a deadline. Inspect `timed_out` to disambiguate.
+The receipt includes the group leader PID, elapsed milliseconds, Linux peak
+RSS in KiB, byte counts and truncation flags. Default inline output is 4 KiB
+per stream. The saved prefix defaults to 8 MiB per stream. Use
+`--log-limit BYTES` up to 64 MiB. The process keeps draining output after
+the cap. Pages use byte offsets, up to 64 KiB, with UTF-8 replacement for
+invalid text. Line numbers are inclusive and grep uses a literal substring.
+Read raw pages for an uninterrupted sequence. Treat logs as sensitive.
+
+`--track` compares file contents, modes and links in quiescent trees of up
+to 50,000 entries. It skips Git metadata, workspace metadata and local state.
+A concurrent writer can affect the diff. It is optional because reading a
+large tree adds overhead. The receipt includes up to 32 paths per change type.
+The trace contains lifecycle and resource events. Host launcher observations
+live in the private instance directory in `events.jsonl`. Neither mechanism
+records model reasoning. Direct activity outside these commands is unobserved.
+
+## Branch a project
+
+```sh
+saos checkpoint save invoices baseline
+saos checkpoint fork invoices baseline research --overlay
+saos exec --workspace research -- bash -c 'echo experiment >> result'
+saos checkpoint diff invoices baseline
+saos workspace unmount research
+saos workspace mount research
+saos checkpoint list invoices
+```
+
+A named project is a directory under `/work` or `SAOS_WORK_ROOT`.
+Quiesce all writers before checkpointing. A save takes a complete snapshot
+using `cp -a --reflink=auto`. This costs a full copy on ext4. Forking an
+already saved checkpoint with `--overlay` uses a read-only lower tree and a
+private writable upper layer. The active branch needs a Linux mount using
+the guest's passwordless sudo. After reboot, remount it before use.
+Omit `--overlay` for an ordinary independent copy that needs no mounts.
+Retain `.saos` metadata with the work root. Modifying a lower tree while
+mounted is unsafe. These cooperating workers can still access sibling files.
+
+`saos checkpoint restore invoices baseline --replace` exchanges a prepared
+tree with a stopped, ordinary workspace and returns the old tree's backup
+label. Use a new fork for a mounted branch. The restore replaces the directory
+itself. Reopen existing shells and file descriptors to see the new tree.
+
+## Search notes
+
+```sh
+printf '%s\n' 'Use integer cents for line totals' | \
+  saos memory put billing --tag accounting --ttl 3600 --source /work/invoices/result
+saos memory search 'integer cents' --tag accounting
+saos memory get billing
+```
+
+The per-user SQLite database uses WAL and FTS5. Search accepts a literal
+token phrase. Stale notes are omitted from search. Add `--git /path/to/repo`
+to bind a note to HEAD, the index, status and changed or untracked file bytes.
+Use the repository root. Ignored files, nested repository contents and external
+systems require explicit dependencies. Add `--receipt FILE` to track a local
+receipt's hash. This does not confer trust. On first use, legacy JSON notes
+are imported transactionally. Original files remain as backups. A forgotten
+note is no longer returned, but backups and database pages may retain bytes.

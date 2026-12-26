@@ -16,6 +16,10 @@ rootfs/etc/systemd/zram-generator.conf
 rootfs/usr/local/bin/saos
 rootfs/usr/local/bin/saos-probe
 rootfs/usr/local/lib/superagentos/enroll
+rootfs/usr/local/lib/superagentos/execution.py
 rootfs/usr/local/lib/superagentos/memory.py
+rootfs/usr/local/lib/superagentos/request.py
+rootfs/usr/local/lib/superagentos/state.py
 rootfs/usr/local/lib/superagentos/tasks.py
+rootfs/usr/local/lib/superagentos/workspaces.py
 rootfs/usr/local/sbin/sa-install

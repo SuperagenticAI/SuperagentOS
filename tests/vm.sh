@@ -48,7 +48,9 @@ PY
 start large first --disk-gib 20
 "$launcher" ssh large touch /work/persisted
 "$launcher" down large
-start small second
+start small second --network restricted
+SAOS_TEST_INSTANCE=small python3 tests/broker.py -v
+"$launcher" ssh small bash -se < tests/overlay.sh
 "$launcher" ssh small test ! -e /work/persisted
 "$launcher" down small
 # Prove that another valid seed cannot rotate an enrolled machine's key.

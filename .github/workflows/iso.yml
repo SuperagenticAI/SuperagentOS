@@ -57,7 +57,7 @@ jobs:
         run: |
           set -o pipefail
           make vm-smoke 2>&1 | tee out/vm-test.log
-          tar -czf out/saos-vm-linux.tar.gz -C tools saos-vm vm.py seed.py
+          tar -czf out/saos-vm-linux.tar.gz -C tools saos-vm vm.py seed.py broker.py
           cd out
           name="superagentos-$(cat ../VERSION)-${{ matrix.arch }}"
           cp "$name.sha256" release-digests

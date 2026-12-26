@@ -13,7 +13,7 @@ import time
 import uuid
 from pathlib import Path
 
-from memory import save, state_dir
+from state import save, state_dir
 
 
 MAX_REPLY = 64 * 1024

@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Bounded direct execution, local logs and page reads."""
+
+import argparse
+import json
+import os
+import selectors
+import signal
+import subprocess
+import sys
+import time
+import uuid
+from contextlib import ExitStack
+from pathlib import Path
+
+import workspaces
+from state import event, identifier, save, state_dir
+
+
+def log_dir(run):
+    return state_dir("commands") / identifier(run)
+
+
+def capture(argv, cwd, folder, timeout, limit):
+    """Keep draining after a limit. Never wait indefinitely for inherited FDs."""
+    deadline = time.monotonic() + timeout
+    sizes = {"stdout": 0, "stderr": 0}
+    with ExitStack() as stack:
+        sel = stack.enter_context(selectors.DefaultSelector())
+        logs = {key: stack.enter_context((folder / key).open("xb")) for key in sizes}
+        proc = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                start_new_session=True, bufsize=0)
+        timed_out = False
+        try:
+            for key in sizes:
+                pipe = stack.enter_context(getattr(proc, key))
+                sel.register(pipe, selectors.EVENT_READ, key)
+            while True:
+                exited = os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+                if exited and not sel.get_map():
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    timed_out = True
+                    break
+                for entry, _ in sel.select(min(remaining, 0.05)):
+                    data = os.read(entry.fd, 65536)
+                    if not data:
+                        sel.unregister(entry.fd)
+                        continue
+                    key = entry.data
+                    logs[key].write(data[:max(0, limit - sizes[key])])
+                    sizes[key] += len(data)
+        finally:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            _, status, usage = os.wait4(proc.pid, 0)
+            proc.returncode = os.waitstatus_to_exitcode(status)
+    return dict(pid=proc.pid, timed_out=timed_out, exit_code=proc.returncode,
+                peak_rss_kib=usage.ru_maxrss, bytes=sizes,
+                log_truncated={k: v > limit for k, v in sizes.items()})
+
+
+def execute(args):
+    argv = args.argv[1:] if args.argv[:1] == ["--"] else args.argv
+    if not argv or not (1 <= args.timeout <= 86400 and 0 <= args.inline <= 65536
+                        and 1 <= args.log_limit <= 64 * 1024**2):
+        raise ValueError("expected a command and valid execution limits")
+    cwd = workspaces.workspace(args.workspace) if args.workspace else args.cwd.resolve(strict=True)
+    before = workspaces.scan(cwd) if args.track else None
+    run = uuid.uuid4().hex
+    folder = log_dir(run)
+    folder.mkdir(mode=0o700)
+    event(run, "exec.start", timeout=args.timeout)
+    start = time.monotonic()
+    try:
+        record = capture(argv, cwd, folder, args.timeout, args.log_limit)
+    except OSError:
+        event(run, "exec.error")
+        raise
+    record.update(run=run, duration_ms=round((time.monotonic() - start) * 1000))
+    event(run, "exec.end", **{k: v for k, v in record.items() if k != "run"})
+    if before is not None:
+        try:
+            diff = workspaces.changes(before, workspaces.scan(cwd))
+        except (ValueError, OSError) as exc:
+            record["tracking_error"] = str(exc)
+        else:
+            save(folder / "changes.json", diff)
+            record["files_changed"] = {key: paths[:32] for key, paths in diff.items()}
+            record["change_count"] = sum(map(len, diff.values()))
+    save(folder / "receipt.json", record)
+    for key in record["bytes"]:
+        with (folder / key).open("rb") as log:
+            record[key] = log.read(args.inline).decode(errors="replace")
+    record["inline_truncated"] = any(n > min(args.inline, args.log_limit)
+                                     for n in record["bytes"].values())
+    code = 124 if record["timed_out"] else record["exit_code"]
+    return record, code if code >= 0 else 128 - code
+
+
+def output(args):
+    folder = log_dir(args.run)
+    record = json.loads((folder / "receipt.json").read_bytes())
+    if args.stream == "receipt":
+        return record, 0
+    if args.stream == "changes":
+        return json.loads((folder / "changes.json").read_bytes()), 0
+    if args.offset < 0 or not 1 <= args.limit <= 65536:
+        raise ValueError("invalid offset or page size")
+    start, end = 1, sys.maxsize
+    if args.lines:
+        start, end = map(int, args.lines.split(":"))
+        if args.offset or not 1 <= start <= end:
+            raise ValueError("use inclusive lines A:B without a byte offset")
+    buf = bytearray()
+    with (folder / args.stream).open("rb") as log:
+        log.seek(args.offset)
+        if args.lines or args.grep is not None:
+            needle = (args.grep or "").encode()
+            for number, line in enumerate(log, start=1):
+                if number > end:
+                    break
+                if number >= start and needle in line:
+                    consumed = min(len(line), args.limit - len(buf))
+                    buf.extend(line[:consumed])
+                    if len(buf) == args.limit:
+                        log.seek(consumed - len(line), 1)
+                        break
+        else:
+            buf.extend(log.read(args.limit))
+        next_offset = log.tell() if log.tell() < os.fstat(log.fileno()).st_size else None
+    return {"data": buf.decode(errors="replace"), "next_offset": next_offset,
+            "log_truncated": record["log_truncated"][args.stream]}, 0
+
+
+def export(args):
+    with (state_dir("traces") / (identifier(args.run) + ".jsonl")).open("r") as data:
+        for line in data:
+            print(json.dumps(json.loads(line)))
+    return None, 0
+
+
+def configure(commands):
+    cmd = commands.add_parser("exec")
+    place = cmd.add_mutually_exclusive_group()
+    place.add_argument("--workspace")
+    place.add_argument("--cwd", type=Path, default=Path.cwd())
+    cmd.add_argument("--track", action="store_true")
+    cmd.add_argument("--timeout", type=int, default=300)
+    cmd.add_argument("--inline", type=int, default=4096)
+    cmd.add_argument("--log-limit", type=int, default=8 * 1024**2)
+    cmd.add_argument("argv", nargs=argparse.REMAINDER)
+    out = commands.add_parser("output")
+    out.add_argument("run")
+    out.add_argument("--stream", choices=("stdout", "stderr", "receipt", "changes"), default="stdout")
+    out.add_argument("--limit", type=int, default=16384)
+    out.add_argument("--offset", type=int, default=0)
+    out.add_argument("--lines")
+    out.add_argument("--grep")
+    trace = commands.add_parser("trace").add_subparsers(dest="action", required=True)
+    trace.add_parser("export").add_argument("run")

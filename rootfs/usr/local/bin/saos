@@ -7,6 +7,7 @@ import json
 import os
 import platform
 import shutil
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +16,9 @@ from pathlib import Path
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib/superagentos"))
+    import execution
+    import request
+    import workspaces
     import memory
     import tasks
 
@@ -23,13 +27,23 @@ def main():
     commands.add_parser("disks")
     memory.configure(commands.add_parser("memory", help="persistent notes with source hashes"))
     tasks.configure(commands.add_parser("task", help="recursive tasks with a bounded worker pool"))
+    execution.configure(commands)
+    request.configure(commands)
+    workspaces.configure(commands)
     args = parser.parse_args()
-    if args.command in ("memory", "task"):
+    handlers = {"memory": memory.memory, "task": tasks.task,
+                "workspace": workspaces.handle, "checkpoint": workspaces.handle,
+                "exec": execution.execute, "output": execution.output, "trace": execution.export,
+                "request": request.handle}
+    if args.command in handlers:
+        os.umask(0o077)
         try:
-            result, code = (memory.memory if args.command == "memory" else tasks.task)(args)
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            result, code = handlers[args.command](args)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error,
+                subprocess.SubprocessError) as exc:
             result, code = {"error": str(exc)}, 2
-        print(json.dumps(result, sort_keys=True))
+        if result is not None:
+            print(json.dumps(result, sort_keys=True))
         return code
     if args.command == "disks":
         os.execvp("lsblk", ["lsblk", "--json", "--bytes", "--paths", "--output",
