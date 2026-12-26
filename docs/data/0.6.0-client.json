@@ -1,0 +1,19 @@
+{
+  "samples": [
+    {
+      "arch": "amd64",
+      "accelerator": "kvm",
+      "sha256": "bb9ae79a412447a430d712a9167b74497c8435d5d7114d9fe5749bd6f1abd9aa",
+      "disk_gib": 8,
+      "ready_seconds": 7.314,
+      "launcher_seconds": 7.674,
+      "result_seconds": 8.982,
+      "result": "5050",
+      "superqode": {
+        "version": "superqode, version 2.51.1",
+        "install_check_seconds": 40.49
+      }
+    }
+  ],
+  "median_result_seconds": 8.982
+}

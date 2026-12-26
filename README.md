@@ -36,8 +36,9 @@ vendor account. It has no dependency on the SuperQode repository.
 ## Start a Linux VM
 
 On a Linux host with Python 3.11+, [install QEMU and the UEFI firmware](docs/quickstart.md#prepare-the-host).
-Download the matching `superagentos-amd64` or `superagentos-arm64` artifact from
-a trusted, successful [Build and boot run](https://github.com/SuperagenticAI/SuperagentOS/actions/workflows/iso.yml).
+Choose the matching 0.6.0 archive from [GitHub Releases](https://github.com/SuperagenticAI/SuperagentOS/releases)
+when available. For a candidate build, download `superagentos-amd64` or
+`superagentos-arm64` from a trusted, successful [Build and boot run](https://github.com/SuperagenticAI/SuperagentOS/actions/workflows/iso.yml).
 Extract it into a permanent directory. The images are unsigned. Check the
 source revision before relying on the accompanying checksums.
 
@@ -100,7 +101,7 @@ anything. Sign in through the selected client or [map a credential](docs/onboard
 
 ![The optional saos setup terminal showing five unchecked clients and ACP search](docs/brand/setup-terminal.png)
 
-[Console and SSH preview](docs/brand/README.md) · [Pinned downloads](docs/onboarding.md#automate-the-same-plan) · [Client login commands](docs/agents.md) · [Host-held credentials](docs/broker.md)
+[Console and SSH preview](docs/brand/README.md) · [Pinned downloads](docs/onboarding.md#automate-the-same-plan) · [Run SuperQode](docs/agents.md#use-superqode-in-a-dedicated-vm) · [Client login commands](docs/agents.md) · [Host-held credentials](docs/broker.md)
 
 ## How a recursive build works
 
@@ -119,6 +120,13 @@ deployment, the controller keeps the suite and expected results. The candidate
 sees the inputs it receives. A completed task only reports that the worker
 finished. [Independent verification](docs/verification.md) binds a verdict to
 the submitted artifact, image and test suite.
+
+## Measured on the 0.6.0 images
+
+On one AMD64 KVM runner, five fresh VMs took a median of **9.025 seconds**
+from `saos-vm up` to a checked Python output file with the template already
+downloaded. [See every trial, the ARM64 boot measurements and the reproduction steps](docs/benchmarks.md).
+This timing excludes optional client setup, authentication and model inference.
 
 ## Documentation
 

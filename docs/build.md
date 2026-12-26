@@ -59,7 +59,9 @@ accepts a host target disk. Set `ARCH=arm64` or `ARCH=amd64` for cross-emulation
 with the matching ISO and firmware. Failure diagnostics are in `out/test-<arch>/`.
 Expect software emulation to take considerably longer.
 
-## GitHub Actions\n\n[Build and boot](https://github.com/SuperagenticAI/SuperagentOS/blob/2727b272603263f26f2ec12a132f70968fa30d4c/.github/workflows/iso.yml) runs on pushes to main, version tags,
+## GitHub Actions
+
+[Build and boot](https://github.com/SuperagenticAI/SuperagentOS/blob/2727b272603263f26f2ec12a132f70968fa30d4c/.github/workflows/iso.yml) runs on pushes to main, version tags,
 pull requests and manual dispatch. Each architecture has its own runner and
 artifact. Upload requires template identity checks, independent overlays,
 root growth, two consecutive installer boots, installation, disk-only boot,

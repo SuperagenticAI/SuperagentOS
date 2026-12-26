@@ -1,0 +1,55 @@
+{
+  "samples": [
+    {
+      "arch": "amd64",
+      "accelerator": "kvm",
+      "sha256": "bb9ae79a412447a430d712a9167b74497c8435d5d7114d9fe5749bd6f1abd9aa",
+      "disk_gib": 8,
+      "ready_seconds": 7.688,
+      "launcher_seconds": 9.703,
+      "result_seconds": 10.969,
+      "result": "5050"
+    },
+    {
+      "arch": "amd64",
+      "accelerator": "kvm",
+      "sha256": "bb9ae79a412447a430d712a9167b74497c8435d5d7114d9fe5749bd6f1abd9aa",
+      "disk_gib": 8,
+      "ready_seconds": 7.314,
+      "launcher_seconds": 7.683,
+      "result_seconds": 8.915,
+      "result": "5050"
+    },
+    {
+      "arch": "amd64",
+      "accelerator": "kvm",
+      "sha256": "bb9ae79a412447a430d712a9167b74497c8435d5d7114d9fe5749bd6f1abd9aa",
+      "disk_gib": 8,
+      "ready_seconds": 7.325,
+      "launcher_seconds": 7.711,
+      "result_seconds": 9.025,
+      "result": "5050"
+    },
+    {
+      "arch": "amd64",
+      "accelerator": "kvm",
+      "sha256": "bb9ae79a412447a430d712a9167b74497c8435d5d7114d9fe5749bd6f1abd9aa",
+      "disk_gib": 8,
+      "ready_seconds": 10.898,
+      "launcher_seconds": 11.26,
+      "result_seconds": 12.559,
+      "result": "5050"
+    },
+    {
+      "arch": "amd64",
+      "accelerator": "kvm",
+      "sha256": "bb9ae79a412447a430d712a9167b74497c8435d5d7114d9fe5749bd6f1abd9aa",
+      "disk_gib": 8,
+      "ready_seconds": 7.306,
+      "launcher_seconds": 7.682,
+      "result_seconds": 8.984,
+      "result": "5050"
+    }
+  ],
+  "median_result_seconds": 9.025
+}

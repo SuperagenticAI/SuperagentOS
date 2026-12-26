@@ -73,6 +73,7 @@ nav:
   - Verification:
       - Independent QA: verification.md
       - Build the images: build.md
+      - Benchmarks: benchmarks.md
       - Test coverage: validation.md
   - Reference:
       - Command guide: cli.md

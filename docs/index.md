@@ -93,6 +93,7 @@ An Agent Space is a directory under `/work`. Save a checkpoint before a large ed
 | Choose boot media | [VM template](vm.md) · [UEFI installer](installation.md) |
 | Use external services | [Host credential broker](broker.md) · [MCP filesystem](mcpfs.md) |
 | Connect a harness | [MCP, HTTP and A2A](interfaces.md) · [Worker contract](experience.md#connect-an-agent) |
+| Check performance | [Boot times and first Python result](benchmarks.md) |
 | Diagnose a failure | [Troubleshooting](troubleshooting.md) · [Validation procedures](validation.md) |
 | Build your own images | [Native Linux build](build.md) · [Engineering milestones](milestones.md) |
 | Preview first login | [Console, SSH and brand artwork](brand/README.md) |

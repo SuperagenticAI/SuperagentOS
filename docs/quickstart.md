@@ -41,7 +41,12 @@ can take several minutes. For physical hardware, start with the
 
 ## Download and check the image
 
-Open [Build and boot](https://github.com/SuperagenticAI/SuperagentOS/actions/workflows/iso.yml)
+Check [GitHub Releases](https://github.com/SuperagenticAI/SuperagentOS/releases)
+for **0.6.0**. If the release lists complete ZIPs, download the one for your
+architecture together with `SHA256SUMS`. Compare `sha256sum FILENAME.zip` with the
+matching entry before unpacking. Use the same version of the launcher and image.
+
+For a release candidate, open [Build and boot](https://github.com/SuperagenticAI/SuperagentOS/actions/workflows/iso.yml)
 and select a successful build from a revision you trust. Check the repository,
 commit and both architecture jobs. Sign in to GitHub to see the artifacts.
 Use the artifact matching your machine. A build of a pull request can carry

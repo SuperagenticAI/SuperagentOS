@@ -33,6 +33,33 @@ SSH commands and systemd units use `saos agent run` or absolute paths.
 Keep each project's checkout and virtual environment separate. Other native
 Linux CLIs can use the same Bash, Python, SSH and systemd interfaces.
 
+## Use SuperQode in a dedicated VM
+
+[SuperQode](https://superqode.dev) is an optional harness for coding agents.
+An external agent can connect to the OS over SSH without installing it.
+To put the CLI inside a dedicated machine, connect to a running VM with
+`./saos-vm ssh lab` and run these commands in the guest.
+
+```sh
+saos provision --space project --agent superqode --dry-run
+saos provision --space project --agent superqode --apply
+saos ready --space project --agent superqode --json
+cd /work/project
+saos agent run superqode -- --version
+saos agent run superqode -- auth --help
+```
+
+On a new 0.6.0 image, the plan selects the pinned SuperQode 2.51.1 wheels.
+The readiness check covers the installed files and project directory. For a
+model-backed session, follow the [SuperQode guide](https://docs.superqode.dev/)
+and give the guest only credentials intended for that machine. You can also
+[bind a single API key](onboarding.md#choose-access) to the launcher.
+
+SuperQode's [recursive harness](https://docs.superqode.dev/advanced/rlm/)
+controls how a model divides a task. The [OS worker protocol](experience.md)
+is a separate interface for scheduling executable workers. Installing the
+client alone does not connect the two or start a background model.
+
 ## Interoperability
 
 `saos-probe` prints JSON to stdout and exits nonzero on negotiation errors.
