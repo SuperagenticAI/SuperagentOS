@@ -42,7 +42,7 @@ jobs:
           fi
       - name: Offline checks
         run: |
-          shellcheck -x build/*.sh tests/*.sh rootfs/usr/local/lib/superagentos/{enroll,seed.sh}
+          shellcheck -x build/*.sh tests/*.sh rootfs/usr/local/lib/superagentos/{enroll,seed.sh,welcome.bash}
           make check
       - name: Build signed-archive Debian base and installer
         run: |

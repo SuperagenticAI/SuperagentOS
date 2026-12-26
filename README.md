@@ -1,9 +1,11 @@
+![SuperagentOS](docs/brand/banner.svg)
+
 # SuperagentOS
 
-**The Agent Operating System for Autonomous Intelligence.**
+[Console and terminal preview](docs/brand/README.md) · [First hardware test](docs/hardware.md)
 
 SuperagentOS is a headless, installable Linux distribution for a single trusted
-agent operator per machine. The alpha builds a Debian 13 userspace and kernel,
+agent operator per machine. The build uses a Debian 13 userspace and kernel,
 adds the SuperagentOS installer, boot configuration and machine interfaces, and
 produces both a UEFI installer ISO and a QCOW2 VM template for AMD64 and ARM64.
 The installed system starts systemd, wired networking, a firewall and key-only SSH. There is no desktop,
@@ -46,7 +48,7 @@ second instance with 20 GiB, run `./saos-vm up second --disk-gib 20`.
 Keep the base image at its original path. Stopping a machine preserves its
 files. The [launcher guide](docs/vm.md) covers storage, trust and recovery.
 
-## What the alpha can do
+## What SuperagentOS can do
 
 - **[Commands and workspaces](docs/primitives.md)** provide bounded JSON output,
   trace export, file changes, checkpoints, independent branches, search and storage cleanup.
@@ -126,7 +128,7 @@ a supported Ethernet adapter with DHCP, and a separate blank internal disk of
 at least 8 GiB. For an ARM machine the firmware and hardware must support a
 generic Debian arm64 kernel. Board-specific boot chains, legacy BIOS, encrypted
 targets, Wi-Fi provisioning, dual boot and upgrades from another OS are outside
-this alpha. No physical disks were used for development.
+this release. No physical disks were used for development.
 
 1. Verify the matching ISO against a trusted checksum file. Create a separate
    seed using **one OpenSSH Ed25519 public key**. Keep its private half on the

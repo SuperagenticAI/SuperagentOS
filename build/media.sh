@@ -28,6 +28,7 @@ while IFS= read -r -d '' file; do
 done < <(tr '\n' '\0' < build/overlay.list)
 install -Dm644 LICENSE "$root/usr/share/doc/superagentos/LICENSE"
 install -Dm644 NOTICE "$root/usr/share/doc/superagentos/NOTICE"
+install -Dm644 docs/brand/superagentos.svg "$root/usr/share/icons/hicolor/scalable/apps/superagentos.svg"
 install -Dm644 VERSION "$root/etc/superagentos/version"
 chmod 0440 "$root/etc/sudoers.d/90-superagentos"
 chmod 0755 "$root/usr/local/lib/superagentos/enroll" "$root/usr/local/bin/saos" \
@@ -43,10 +44,16 @@ ID_LIKE=debian
 VERSION_ID="$version"
 VERSION_CODENAME=trixie
 BUILD_ID="$name"
+LOGO=superagentos
+ANSI_COLOR="1;35"
 EOF
 
 chroot "$root" /bin/bash -euo pipefail <<'GUEST'
 useradd --create-home --user-group --shell /bin/bash agent
+printf '\n. /usr/local/lib/superagentos/welcome.bash\n' >> /home/agent/.bashrc
+# The agent login shell provides its own greeting. Keep SSH authentication intact.
+: > /etc/motd
+if test -f /etc/update-motd.d/10-uname; then chmod -x /etc/update-motd.d/10-uname; fi
 passwd -l agent
 passwd -l root
 install -d -o agent -g agent -m 0750 /work
@@ -83,6 +90,7 @@ grep -qx 'scripts/live' "$work/initrd-list"
 # UEFI removable-media path. GRUB boots directly, with no interactive menu.
 echo "$name" > "$media/live/SuperagentOS"
 cat > "$root/tmp/live.cfg" <<EOF
+echo 'SuperagentOS  >_  Live installer  /  $version  /  $arch'
 search --no-floppy --file --set=root /live/SuperagentOS
 linux /live/vmlinuz boot=live noeject noswap console=tty0 console=$serial,115200n8
 initrd /live/initrd.img

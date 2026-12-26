@@ -40,7 +40,9 @@ images in `out/`, use `tools/saos-vm` in place of `./saos-vm`.
 With no name, the instance is named `default`. Use `ssh default COMMAND`
 for commands on that machine. Output from `up` and `status` is JSON.
 SSH passes arguments as one safely quoted remote command, forwards stdin
-and returns its exit status. There is no TTY or SSH agent forwarding.
+and returns its exit status. There is no SSH agent forwarding.
+With no command, `./saos-vm ssh default` requests a terminal only when
+both stdin and stdout are terminals. See the [login preview](brand/README.md).
 
 Select a different guest architecture with `--arch arm64` or `--arch amd64`.
 Set `--image /absolute/path/to/base.qcow2` and `--sha256 HEX` to pin an

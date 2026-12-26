@@ -33,6 +33,7 @@ import json
 import shutil
 from pathlib import Path
 assert not Path("/etc/superagentos/first-boot").exists()
+assert "Ed25519     SHA256:" in Path("/run/issue.d/80-saos.issue").read_text()
 assert "boot=live" not in Path("/proc/cmdline").read_text().split()
 memory = {s[0]: int(s[1]) for line in Path("/proc/meminfo").read_text().splitlines()
           if (s := line.split()) and s[0] in ("MemTotal:", "MemAvailable:")}
@@ -46,6 +47,20 @@ PY
 }
 
 start large first --disk-gib 20
+# Request an actual login PTY from the guest even though CI uses a pipe.
+python3 - "$SAOS_VM_HOME/large" <<'LOGIN'
+import os, subprocess, sys
+from pathlib import Path
+sys.path.insert(0, "tools")
+import vm
+work = Path(sys.argv[1])
+args = vm.ssh_args(vm.endpoint(work), interactive=True)
+args.insert(1, "-t")
+banner = subprocess.check_output(args, cwd=work, input=b"exit\n", timeout=45,
+                                 env=dict(os.environ, TERM="xterm-256color"))
+assert b"SuperagentOS" in banner and b"saos info" in banner and b"cd /work" in banner, repr(banner)
+print("PASS interactive SSH welcome and noninteractive JSON")
+LOGIN
 # Only the external worker and driver travel to the builder.
 tar -C examples -cf - invoice-worker.py invoice-build.sh | \
     "$launcher" ssh large bash -c 'mkdir -p /work/demo && cd /work/demo && tar xf - && bash invoice-build.sh' > "$tmp/invoice.json"

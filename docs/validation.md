@@ -3,7 +3,7 @@
 ## Reproduce the test gates
 
 Run `make check` from the checkout with Bash, GNU Make, Python 3.11+, OpenSSH
-client tools, xorriso, e2fsprogs and qemu-utils. These tests use synthetic disk metadata and temporary
+client tools, util-linux (script), xorriso, e2fsprogs and qemu-utils. These tests use synthetic disk metadata and temporary
 files. They exercise rejection of unsafe targets, key validation, a round trip
 through a seed ISO, stdio negotiation, HTTP agent-card discovery, concurrent
 memory updates, stale inputs, nested delegation and controller failure modes.

@@ -89,8 +89,8 @@ def pin_host(work, deadline, *, diagnostic=False):
     raise TimeoutError("no enrollment key on serial console")
 
 
-def ssh_args(port, *, forward=False):
-    return ["ssh", "-T", "-F", "/dev/null", "-i", "id", "-p", str(port),
+def ssh_args(port, *, forward=False, interactive=False):
+    return ["ssh", "-t" if interactive else "-T", "-F", "/dev/null", "-i", "id", "-p", str(port),
             "-o", "IdentityAgent=none", "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
             "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=yes",
             "-o", "HostKeyAlias=saos-instance", "-o", "GlobalKnownHostsFile=/dev/null",

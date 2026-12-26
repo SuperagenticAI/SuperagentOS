@@ -182,7 +182,8 @@ def main():
         command = args.command
         if command[:1] == ["--"]:
             command = command[1:]
-        ssh = vm.ssh_args(vm.endpoint(work))
+        interactive = not command and sys.stdin.isatty() and sys.stdout.isatty()
+        ssh = vm.ssh_args(vm.endpoint(work), interactive=interactive)
         if command:
             ssh.append(shlex.join(command))
         trace_id = uuid.uuid4().hex

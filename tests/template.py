@@ -87,6 +87,8 @@ class Template(unittest.TestCase):
         self.assertTrue(any("file=instance.qcow2" in arg for arg in cmd))
         self.assertFalse(any("seed.iso" in arg for arg in cmd))
         self.assertIn("StrictHostKeyChecking=yes", vm.ssh_args(2222))
+        self.assertIn("-T", vm.ssh_args(2222))
+        self.assertIn("-t", vm.ssh_args(2222, interactive=True))
 
 
 if __name__ == "__main__":

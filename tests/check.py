@@ -23,6 +23,38 @@ class Overlay(unittest.TestCase):
             self.assertTrue(path.is_file() and not path.is_symlink())
 
 
+class Welcome(unittest.TestCase):
+    def test_login(self):
+        source = Path("rootfs/usr/local/lib/superagentos/welcome.bash").read_text()
+        with tempfile.TemporaryDirectory() as temp:
+            script = Path(temp, "welcome.bash")
+            script.write_text(source.replace("/etc/superagentos/version", "VERSION"))
+            def login(term="xterm-256color", cols=80, **extra):
+                command = (f"stty rows 24 cols {cols}; bash --noprofile --norc -ilc "
+                           "'source \"$HOME/welcome.bash\"; printf \"%s\" \"${PS1@P}\"'")
+                return subprocess.check_output(["script", "-qec", command, "/dev/null"],
+                    env=dict(HOME=temp, TERM=term, LANG="C.UTF-8", SSH_TTY="/dev/pts/1", **extra),
+                    text=True, timeout=5)
+
+            banner = login()
+            self.assertIn("SuperagentOS", banner)
+            self.assertIn(Path("VERSION").read_text().strip(), banner)
+            self.assertIn(">_", banner)
+            self.assertIn("\033[38;5;", banner)
+            self.assertIn("saos info", login(cols=40))
+            self.assertNotIn("██", login(cols=40))
+            self.assertNotIn("\033", login(NO_COLOR="1"))
+            self.assertNotIn("\033", login(term="dumb"))
+            Path(temp, ".hushlogin").touch()
+            self.assertNotIn("saos info", login())
+
+    def test_no_command_banner(self):
+        command = 'source rootfs/usr/local/lib/superagentos/welcome.bash; echo "{}"'
+        result = subprocess.run(["bash", "--noprofile", "--norc", "-c", command],
+                                env={"SSH_TTY":"/dev/pts/1"}, capture_output=True, check=True)
+        self.assertEqual((result.stdout, result.stderr), (b"{}\n", b""))
+
+
 class Installer(unittest.TestCase):
     def test_refusals(self):
         disk = "/dev/vda"

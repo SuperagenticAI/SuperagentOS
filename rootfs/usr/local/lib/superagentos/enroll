@@ -69,6 +69,14 @@ if [[ ! -s $host ]]; then
 fi
 fingerprint=$(ssh-keygen -lf "$host.pub")
 echo "SuperagentOS SSH host key $fingerprint"
+# Keep the public fingerprint visible after getty redraws the hardware console.
+# Never include key comments in an issue file (agetty interprets escapes).
+read -r _ digest _ <<<"$fingerprint"
+if [[ $digest =~ ^SHA256:[a-zA-Z0-9+/]{43}$ ]]; then
+    install -d -m0755 /run/issue.d
+    printf '    Ed25519     %s\n\n' "$digest" > /run/issue.d/80-saos.issue
+    chmod 0644 /run/issue.d/80-saos.issue
+fi
 # journal+console may route only to the serial console. Also show the
 # fingerprint on a directly connected monitor when a virtual console exists.
 if [[ -c /dev/tty1 ]]; then

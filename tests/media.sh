@@ -28,6 +28,8 @@ cmp "out/$name.packages.tsv" "$tmp/packages.tsv"
 (cd "$tmp" && sha256sum -c filesystem.sha256)
 fs="$tmp/filesystem.squashfs"
 unsquashfs -cat "$fs" etc/os-release | grep -Fx "BUILD_ID=\"$name\""
+unsquashfs -cat "$fs" usr/share/icons/hicolor/scalable/apps/superagentos.svg | cmp docs/brand/superagentos.svg -
+unsquashfs -cat "$fs" home/agent/.bashrc | grep -Fx '. /usr/local/lib/superagentos/welcome.bash'
 unsquashfs -cat "$fs" etc/machine-id > "$tmp/machine-id"
 test ! -s "$tmp/machine-id"
 # The installed root inherits these attributes when the installer extracts it.
