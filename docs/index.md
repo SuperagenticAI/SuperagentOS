@@ -10,26 +10,27 @@ hide:
 <div class="sa-hero" markdown="1">
 <div class="sa-intro" markdown="1">
 
-SuperagentOS 0.6.1 / Apple Silicon + Linux AMD64 & ARM64
+SuperagentOS 0.6.1 / Apple Silicon · Linux · Bare Metal
 
 # The Agent Operating System for *Recursive Intelligence.*
 
-Give an agent its own Linux machine. It can install packages, write code in a persistent Agent Space and resume unfinished tasks after a reboot.
+**Bring your own intelligence.<br>Give it a better Agent Experience.**
 
-[Run on Mac](mac.md) [Start on Linux](quickstart.md) [Architecture](architecture.md)
+SuperagentOS is a headless Linux operating system built for autonomous coding agents. It keeps memory on disk, resumes interrupted recursive tasks and supports independent verification.
+
+[Run on Mac](mac.md) [Start on Linux](quickstart.md) [Why an Agent OS →](vision.md)
 
 </div>
-<div class="sa-manager" markdown="1">
+<div class="sa-terminal" markdown="1">
 
-![A running ARM64 machine with Connect, Restart and Stop controls and no network adapter](screenshots/manager-light.png#gh-light-mode-only)
-![A running ARM64 machine with Connect, Restart and Stop controls and no network adapter](screenshots/manager-dark.png#gh-dark-mode-only)
+[![The integrated SwiftTerm terminal running saos setup on an M4 Max](screenshots/setup.png)](screenshots/setup.png)
 
 </div>
 </div>
 
 <div class="sa-proof" markdown="1">
 
-* [**Apple Silicon**](mac.md) Native Virtualization.framework
+* [**Apple Silicon**](mac.md) Native Virtualization.<wbr>framework
 * [**9.025 s**](benchmarks.md) Median to first result on Linux KVM
 * [**331 MiB**](benchmarks.md) Headless Debian 13 AMD64 image
 * [**Offline first**](mac.md) VSOCK terminal · [Apache 2.0](../LICENSE)
@@ -38,10 +39,41 @@ Give an agent its own Linux machine. It can install packages, write code in a pe
 
 The Mac app is a development preview. Linux downloads and [benchmark results](benchmarks.md) use v0.6.0. For a dedicated physical machine, see the [UEFI installation guide](installation.md).
 
+## From Human OS to Agent OS
+
+<div class="sa-eras" markdown="1">
+
+1. **Desktop OS** Windows, macOS and Linux desktops put a person’s apps and files in one place.
+2. **Cloud and containers** VMs, Docker and Kubernetes let teams package services and run them at scale.
+3. **Ephemeral sandboxes** A fresh environment isolates a run. Discard it and any unsaved context goes with it.
+4. **Agent OS** SuperagentOS gives agents durable project files, memory, task recovery and a separate path for QA.
+
+</div>
+
+[Read the full vision →](vision.md)
+
+<div class="sa-mac" markdown="1">
+<div markdown="1">
+
+## Native macOS App
+
+Create a Linux machine on Apple Silicon with Apple’s Virtualization.framework. Each guest has a sparse disk on APFS. No Docker, QEMU, Homebrew or UTM is required.
+
+Choose **Connect**, **Restart** or **Stop** in the manager. Offline is the default. SwiftTerm connects over VSOCK without a network adapter and blocks OSC 52 clipboard requests.
+
+[Run on Mac](mac.md){ .sa-button } [View source on GitHub →](https://github.com/SuperagenticAI/SuperagentOS-Mac)
+
+</div>
+
+![A running ARM64 machine with Connect, Restart and Stop controls and no network adapter](screenshots/manager-light.png#gh-light-mode-only)
+![A running ARM64 machine with Connect, Restart and Stop controls and no network adapter](screenshots/manager-dark.png#gh-dark-mode-only)
+
+</div>
+
 <div class="sa-setup" markdown="1">
 <div markdown="1">
 
-## Bring your own intelligence
+## Bring Your Own Intelligence
 
 Connect an external agent over SSH or run `saos setup` in the guest. Choose the clients you need, review the package sizes and sign in with each provider.
 
@@ -55,7 +87,7 @@ Connect an external agent over SSH or run `saos setup` in the guest. Choose the 
 
 </div>
 
-[![The integrated SwiftTerm terminal running saos setup on an M4 Max](screenshots/setup.png)](screenshots/setup.png)
+[![The hardware console and an interactive SSH session in SuperagentOS](brand/terminal.png)](brand/terminal.png)
 
 </div>
 
@@ -101,6 +133,7 @@ In the [invoice service test](invoicing.md), one build returned HTTP 200 after a
 
 | Task | Documentation |
 | --- | --- |
+| Understand the OS | [Architecture](architecture.md) · [CLI reference](cli.md) |
 | Choose boot media | [VM template](vm.md) · [UEFI installer](installation.md) |
 | Use external services | [Host credential broker](broker.md) · [MCP filesystem](mcpfs.md) |
 | Connect a harness | [MCP, HTTP and A2A](interfaces.md) · [Worker contract](experience.md#connect-an-agent) |

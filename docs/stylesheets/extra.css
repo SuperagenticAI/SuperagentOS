@@ -86,9 +86,10 @@
   -webkit-text-fill-color: transparent;
 }
 [data-md-color-scheme=default] .sa-intro h1 em { background-image: linear-gradient(105deg,#6a24c7,#c1166a 50%,#b83811) }
-.sa-intro h1+p { color: var(--sa-muted); font-size: .91rem; max-width: 32rem; line-height: 1.6; margin: 1.2rem 0 1.45rem }
+.sa-intro h1+p { color: var(--sa-heading); font-size: 1rem; line-height: 1.35; text-wrap: balance; margin: 1.15rem 0 .6rem }
+.sa-intro h1+p+p { color: var(--sa-muted); font-size: .83rem; line-height: 1.6; margin: 0 0 1.25rem }
 .sa-intro p:last-child { display: flex; gap: .65rem; flex-wrap: wrap; margin: 0 }
-.sa-intro p:last-child a {
+.sa-intro p:last-child a, .sa-mac .sa-button {
   font-size: .76rem;
   font-weight: 650;
   letter-spacing: -.015em;
@@ -99,11 +100,11 @@
   border-radius: .42rem;
   background: var(--sa-panel);
 }
-.sa-intro p:last-child a:first-child { background: #ffc150; border-color: #ffc150; color: #201127 }
-.sa-intro p:last-child a:hover { box-shadow: 0 0 0 2px var(--md-typeset-a-color) }
-.sa-manager { min-width: 0 }
-.sa-manager p { margin: 0; line-height: 0 }
-.sa-manager img {
+.sa-intro p:last-child a:first-child, .sa-mac .sa-button { background: #ffc150; border-color: #ffc150; color: #201127 }
+.sa-intro p:last-child a:hover, .sa-mac .sa-button:hover { box-shadow: 0 0 0 2px var(--md-typeset-a-color) }
+.sa-terminal { min-width: 0 }
+.sa-terminal p { margin: 0; line-height: 0 }
+.sa-terminal img {
   width: 100%;
   box-shadow: 0 1rem 3rem -1.25rem #8f39f65c, .9rem .8rem 2.5rem -1.4rem #ff553c40;
 }
@@ -148,7 +149,7 @@
 @media (max-width: 28rem) {
   .sa-home { padding-inline: 0 }
   .sa-intro p:first-child { font-size: .55rem }
-  .sa-intro p:last-child a { padding: .53rem .64rem; font-size: .71rem }
+  .sa-intro p:last-child a, .sa-mac .sa-button { padding: .53rem .64rem; font-size: .71rem }
 }
 @media (forced-colors: active), print {
   .sa-intro h1 em { background: none; -webkit-text-fill-color: currentColor }
@@ -177,16 +178,16 @@
 .sa-proof li + li { border-left: 1px solid var(--sa-line) }
 .sa-proof a:first-child { display: block; font-size: 1rem; color: var(--sa-heading); letter-spacing: -.03em }
 .sa-proof + p { font-size: .7rem; color: var(--sa-muted); text-align: center }
-.sa-setup {
+:is(.sa-setup,.sa-mac) {
   display: grid;
   grid-template-columns: 4fr 5fr;
   align-items: center;
   gap: 2rem;
   padding-block: 2rem 1rem;
 }
-.sa-setup h2, .sa-setup p { margin-top: 0 }
-.sa-setup > p { margin: 0 }
-.sa-setup img, .sa-home > p > a > img { display: block; width: 100% }
+:is(.sa-setup,.sa-mac) :is(h2,p) { margin-top: 0 }
+:is(.sa-setup,.sa-mac) > p { margin: 0 }
+:is(.sa-setup,.sa-mac) img, .sa-home > p > a > img { display: block; width: 100% }
 .sa-tools p { display: flex; flex-wrap: wrap; gap: .36rem }
 .sa-tools a {
   background: var(--sa-panel);
@@ -201,5 +202,45 @@
   .md-typeset .sa-proof ul { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .sa-proof li:nth-child(3) { border-left: none }
   .md-typeset .sa-proof li { padding-inline: .55rem; margin-block: .7rem }
-  .sa-setup { grid-template-columns: 1fr; gap: .6rem }
+  :is(.sa-setup,.sa-mac) { grid-template-columns: 1fr; gap: .6rem }
+}
+
+
+.md-typeset .sa-eras ol {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  counter-reset: era;
+  padding: 0;
+  list-style: none;
+}
+.md-typeset .sa-eras li {
+  counter-increment: era;
+  margin: 0;
+  border-top: 2px solid var(--sa-line);
+  padding: .7rem 0;
+  color: var(--sa-muted);
+  font-size: .76rem;
+  line-height: 1.55;
+}
+.sa-eras li::before {
+  content: "0" counter(era) " /";
+  font: 600 .65rem var(--md-code-font);
+  color: var(--md-typeset-a-color);
+}
+.sa-eras strong { display: block; color: var(--sa-heading); font-size: .89rem; margin: .3rem 0 }
+.sa-eras li:last-child { border-color: var(--sa-accent) }
+.sa-eras li:last-child::before { color: var(--sa-accent) }
+.sa-mac { border-block: 1px solid var(--sa-line); padding-bottom: 2rem }
+.sa-mac > div p:last-child { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin: 0 }
+.sa-mac > p { line-height: 0 }
+@media (min-width: 54.01rem) {
+  .sa-mac { grid-template-columns: 5fr 4fr }
+  .sa-mac > p { grid-area: 1 / 1 }
+}
+@media (max-width: 54rem) {
+  .md-typeset .sa-eras ol { grid-template-columns: 1fr 1fr }
+}
+@media (max-width: 30rem) {
+  .md-typeset .sa-eras ol { grid-template-columns: 1fr; gap: 0 }
 }
