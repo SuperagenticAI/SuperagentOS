@@ -10,13 +10,13 @@ hide:
 <div class="sa-hero" markdown="1">
 <div class="sa-intro" markdown="1">
 
-SuperagentOS 0.6.0 &nbsp; / &nbsp; AMD64 + ARM64
+SuperagentOS 0.6.1 / Apple Silicon + Linux AMD64 & ARM64
 
 # The Agent Operating System for *Recursive Intelligence.*
 
-Give a coding agent root access on its own Linux machine. If a task is interrupted, the agent can resume after reboot and reuse the work it already finished.
+Give an agent its own Linux machine. It can install packages, write code in a persistent Agent Space and resume unfinished tasks after a reboot.
 
-[Start a Linux VM](quickstart.md) [See the architecture](architecture.md)
+[Run on Mac](mac.md) [Start on Linux](quickstart.md) [Architecture](architecture.md)
 
 </div>
 <div class="sa-shell" markdown="1">
@@ -44,53 +44,75 @@ $ saos exec --space demo -- \
 </div>
 </div>
 
-## Where to start
+<div class="sa-proof" markdown="1">
+
+* [**Apple Silicon**](mac.md) Native Virtualization.framework
+* [**9.025 s**](benchmarks.md) Median to first result on Linux KVM
+* [**331 MiB**](benchmarks.md) Headless Debian 13 AMD64 image
+* [**Offline first**](mac.md) VSOCK terminal · [Apache 2.0](../LICENSE)
+
+</div>
+
+The Mac app is a development preview. Linux downloads and [benchmark results](benchmarks.md) use v0.6.0. For a dedicated physical machine, see the [UEFI installation guide](installation.md).
+
+<div class="sa-setup" markdown="1">
+<div markdown="1">
+
+## Bring your own intelligence
+
+Connect an external agent over SSH or run `saos setup` in the guest. Choose the clients you need, review the package sizes and sign in with each provider.
+
+<div class="sa-tools" markdown="1">
+
+[Codex](agents.md) [Claude Code](agents.md) [Antigravity CLI](agents.md) [Grok Build](agents.md) [SuperQode](agents.md#use-superqode-in-a-dedicated-vm) [Monty](onboarding.md) [uv](onboarding.md) [MCP / A2A](interfaces.md)
+
+</div>
+
+[Set up your first Agent Space →](onboarding.md)
+
+</div>
+
+[![Client and tool selection in the saos setup terminal](brand/setup-terminal.png)](brand/setup-terminal.png)
+
+</div>
+
+**One trusted operator per machine.** The `agent` account has passwordless sudo. Keep personal files, private tests and signing keys outside the guest. [Review the trust boundaries](architecture.md#who-controls-what).
+
+## What happened when we cut power
 
 <div class="sa-paths" markdown="1">
 <div markdown="1">
 
-### [First boot](quickstart.md)
+### Cut power
 
-Launch a preinstalled VM and check that a file survives a reboot. For a spare machine, start with the hardware checklist.
-
-[Hardware checklist](hardware.md)
+One worker had saved its result. A second was still running when the test cut power to the VM.
 
 </div>
 <div markdown="1">
 
-### [Bring your own intelligence](onboarding.md)
+### Reboot
 
-Run an external agent over SSH or choose a client at the terminal. Review the downloads and decide how it gets credentials.
-
-[Supported clients](agents.md)
+The VM restarted from the same disk. The task record and the first worker’s output survived.
 
 </div>
 <div markdown="1">
 
-### [Independent verification](verification.md)
+### Resume
 
-Hand the candidate to a private QA controller. Learn what the agent sees and how to check a signed result.
-
-[Example service](invoicing.md)
+`saos task resume ID` reused the saved result and finished the pending work.
 
 </div>
 </div>
 
-## What happened when we cut power
+[Read the recovery test](benchmarks.md#what-survived-an-interruption) · [Write a recursive worker](experience.md) · [Inspect a command](primitives.md)
 
-One worker had finished and a second was still running. After reboot, the parent reused the completed worker’s file and resumed the pending task. [See the recovery test and first-boot measurements](benchmarks.md).
+## Independent verification
 
-[How SuperagentOS works](architecture.md) · [Use SuperQode](agents.md#use-superqode-in-a-dedicated-vm)
+The agent submits its build to a separate QA controller. The controller runs checks in a fresh VM and signs the result. The builder receives a receipt while the test suite and signing key stay with the controller.
 
-## A project that survives a reboot
+[![A builder sends an artifact to private QA, which tests it on a fresh VM and returns a signed receipt.](brand/verification.svg)](verification.md)
 
-An Agent Space is a directory under `/work`. Save a checkpoint before a large edit, fork a branch for each worker and look up the output of one command by its run ID. The task supervisor records progress separately so a later session can resume unfinished work.
-
-[Inspect a command](primitives.md) · [Write a recursive worker](experience.md) · [Browse the CLI](cli.md)
-
-![Interactive terminal capture showing the optional client choices](brand/setup-terminal.png)
-
-**One trusted operator per machine.** The `agent` account has passwordless sudo. Keep private tests and signing keys outside the guest. Read the [trust boundaries](architecture.md#who-controls-what) before connecting an agent.
+In the [invoice service test](invoicing.md), one build returned HTTP 200 after a restart but lost its data. The controller rejected it. [Set up private verification](verification.md).
 
 ## Reference by task
 

@@ -58,6 +58,7 @@ validation:
 nav:
   - Overview: index.md
   - Get started:
+      - macOS (Apple silicon): mac.md
       - First Linux VM: quickstart.md
       - Set up Agent Space: onboarding.md
       - Coding clients: agents.md

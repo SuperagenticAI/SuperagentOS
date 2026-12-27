@@ -1,8 +1,9 @@
 ![SuperagentOS | The Agent Operating System for Recursive Intelligence. Bring your own intelligence. Give it a better Agent Experience.](docs/brand/banner.svg)
 
 <p align="center">
-  <a href="docs/quickstart.md"><strong>Start a VM</strong></a> &nbsp; · &nbsp;
-  <a href="#documentation">Documentation</a> &nbsp; · &nbsp;
+  <a href="docs/mac.md"><strong>Run on Mac</strong></a> &nbsp; · &nbsp;
+  <a href="docs/quickstart.md">Start on Linux</a> &nbsp; · &nbsp;
+  <a href="https://superagenticai.github.io/SuperagentOS/">Documentation</a> &nbsp; · &nbsp;
   <a href="docs/architecture.md">Architecture</a> &nbsp; · &nbsp;
   <a href="docs/benchmarks.md">Benchmarks</a> &nbsp; · &nbsp;
   <a href="#contributing">Contributing</a> &nbsp; · &nbsp;
@@ -44,14 +45,21 @@ that lives on that machine.
 > worker’s file and ran the unfinished work again.
 > [See the recovery test](tests/interrupt.sh).
 
+## Run on Mac
+
+On Apple Silicon, the [native Mac app](https://github.com/SuperagenticAI/SuperagentOS-Mac)
+runs a persistent ARM64 guest with Apple’s Virtualization.framework. Its
+terminal connects over VSOCK even when the guest has no network adapter.
+See the [Mac preview guide](docs/mac.md) for build and image requirements.
+
 ## Start a Linux VM
 
 > **Use a dedicated machine.** The `agent` account has unrestricted passwordless
 > sudo. Anyone with its SSH key controls the guest and can read its local
 > secrets. Keep personal data, signing keys and private acceptance tests elsewhere.
 
-The `saos-vm` launcher targets Linux with QEMU. On a Mac, including Apple
-Silicon, use SSH to a Linux host. Native macOS launch is untested.
+The `saos-vm` launcher runs on Linux with QEMU. On an Intel Mac, run
+these commands on a Linux host or in a Linux VM with QEMU support.
 
 On a Linux host with Python 3.11+, [install QEMU and the UEFI firmware](docs/quickstart.md#prepare-the-host).
 Download the [SuperagentOS 0.6.0 release](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.0)
@@ -160,8 +168,7 @@ the submitted artifact, image and test suite.
 | Check a release independently | [Private QA](docs/verification.md) · [GitHub Actions example](examples/private-qa.yml) |
 | Build the operating system | [Build instructions](docs/build.md) · [Test coverage](docs/validation.md) · [Engineering milestones](docs/milestones.md) |
 
-These Markdown guides also build as a
-[searchable GitHub Pages site](DOCUMENTATION.md).
+[Search the documentation](https://superagenticai.github.io/SuperagentOS/) · [Build the site locally](DOCUMENTATION.md)
 
 ## Contributing
 

@@ -12,7 +12,9 @@ policy when running untrusted work.
 The CI targets are Linux AMD64 and ARM64 with QEMU, UEFI and Python 3.11+.
 KVM is preferred for native guests when available. TCG software emulation
 is supported and can take minutes. Check the reported accelerator for each
-boot. No macOS, HVF or physical hardware testing is claimed. Use the
+boot. Apple Silicon users can use the [native Mac app](mac.md) instead.
+On an Intel Mac, run `saos-vm` on a Linux host or in a Linux VM with QEMU
+support. For dedicated physical hardware, see the
 [installer](installation.md) for a dedicated physical machine.
 
 Each VM uses two virtual CPUs and 3 GiB RAM. The guest has a bounded zram

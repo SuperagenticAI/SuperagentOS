@@ -10,10 +10,9 @@ RAM. Its `agent` account can become root without a password. Use a dedicated
 VM on a Linux host you control. QEMU user networking permits outgoing connections,
 including access to some host services. Keep unrelated secrets off the guest.
 
-**Using a Mac?** The launcher targets Linux hosts. From macOS, including
-Apple Silicon, connect to a Linux host over SSH and run the host commands
-there. ARM64 describes the guest architecture. Native macOS launch with
-HVF has not been tested.
+**Using a Mac?** On Apple Silicon, see the [native macOS guide](mac.md).
+On an Intel Mac, use a Linux host over SSH or a Linux VM with QEMU support
+for the commands below.
 
 ## Prepare the host
 
