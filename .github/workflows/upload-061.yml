@@ -1,0 +1,75 @@
+name: Upload verified 0.6.1 assets
+on: workflow_dispatch
+permissions:
+  contents: write
+  actions: read
+jobs:
+  upload:
+    if: github.repository == 'SuperagenticAI/SuperagentOS' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch exact tested artifacts and source inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$api/releases/499556321" --jq '[.tag_name,.target_commitish,(.draft|tostring)]|join(" ")')" = "v0.6.1 fcf92ab2106c90e34f82058ae3ff7161b9107f6b true"
+          fetch() {
+            for try in 1 2 3; do
+              if gh api -H 'Accept: application/vnd.github.raw+json' "$api/$1" > "$2"; then return 0; fi
+              sleep 4
+            done
+            return 1
+          }
+          fetch git/blobs/73d275b59848bfb92098a38677eed1fa023fb0a4 superagentos-0.6.1-source.tar.gz
+          fetch git/blobs/cc0bf8e3ec34641e5b6b27e5602a5b23b80e18df delta.z
+          fetch actions/artifacts/17974589338/zip apple.zip
+          sha256sum -c <<'CHECK'
+          a6598b0b37429d5db7c888b3563044acdc5aecc4f3cf00a8da9a9846184ab8bb  apple.zip
+          ed1bb0537021d6c55a55abb268832d1668eabf1efa75c767ef7a2dc27112850c  delta.z
+          CHECK
+          unzip -q apple.zip
+          fetch actions/artifacts/17971067767/zip superagentos-0.6.1-amd64.zip
+          fetch actions/artifacts/17975905183/zip superagentos-0.6.1-arm64.zip
+          curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.6.0/superagentos-0.6.0-debian-sources.zip" -o old.zip
+      - name: Restore verified Debian package bytes with 0.6.1 inventory and ZIP metadata
+        shell: python
+        run: |
+          from pathlib import Path
+          import hashlib, json, zlib
+          def check(p,d):
+           with open(p,'rb') as f:
+            h=hashlib.sha256()
+            for buf in iter(lambda:f.read(1024*1024),b''):h.update(buf)
+            if h.hexdigest()!=d:raise RuntimeError('Digest mismatch: '+p)
+          check('old.zip','d923dd59401909eeb83302c7b11d8dd99799a9623241a8e725380e683cd250f2')
+          with open('old.zip','rb') as src, open('superagentos-0.6.1-debian-sources.zip','wb') as out:
+           for literal,offset,length in json.loads(zlib.decompress(Path('delta.z').read_bytes())):
+            out.write(bytes.fromhex(literal))
+            src.seek(offset)
+            while length:
+             buf=src.read(min(length,1024*1024))
+             if not buf:raise EOFError
+             out.write(buf)
+             length-=len(buf)
+          check('superagentos-0.6.1-debian-sources.zip','9d20394d66d1c45c319b7d797f96e29bd5b2c0968fb21ddacc73680d13857f36')
+      - name: Verify all files and upload to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > SHA256SUMS <<'DIGESTS'
+          ccf7b1657f95d586f8789d220d86d57da84650057f80d414fa74f01fcdda6dc0  superagentos-0.6.1-amd64.zip
+          1882bf0d2c60ca393fa93bd733f8bd5f4856a67b202a185f5f64e06e875474ed  superagentos-0.6.1-arm64-apple.raw.gz
+          c0c23129084b144ca033b9b340c8c56f3805b007346c643a464ab7a7227dcc31  superagentos-0.6.1-arm64-apple.sha256
+          9128269da92c75e7301432d92a53caae7e3e55fc3c9994507f62bab2d5241752  superagentos-0.6.1-arm64.zip
+          9d20394d66d1c45c319b7d797f96e29bd5b2c0968fb21ddacc73680d13857f36  superagentos-0.6.1-debian-sources.zip
+          911ac89c1c31ae5c3501ec03735007efd72a24e1f2754cbab75b53b6e361e73a  superagentos-0.6.1-source.tar.gz
+          DIGESTS
+          echo 'dadc82943ddfd27dbfefb9ac502750d97b31ddeb44720b7ba39e787f94776a1d  SHA256SUMS' | sha256sum -c -
+          sha256sum -c SHA256SUMS
+          for file in superagentos-* SHA256SUMS; do
+            gh release upload v0.6.1 "$file" --repo "$GITHUB_REPOSITORY"
+          done
