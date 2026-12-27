@@ -1,7 +1,7 @@
 ![SuperagentOS | The Agent Operating System for Recursive Intelligence. Bring your own intelligence. Give it a better Agent Experience.](docs/brand/banner.svg)
 
 <p align="center">
-  <a href="docs/mac.md"><strong>Run on Mac</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/SuperagenticAI/SuperagentOS-Mac/releases/download/v0.1.0/SuperagentOS-0.1.0-arm64.dmg"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
   <a href="docs/quickstart.md">Start on Linux</a> &nbsp; · &nbsp;
   <a href="https://superagenticai.github.io/SuperagentOS/">Documentation</a> &nbsp; · &nbsp;
   <a href="docs/architecture.md">Architecture</a> &nbsp; · &nbsp;
@@ -47,13 +47,18 @@ that lives on that machine.
 
 ## Run on Mac
 
-On Apple Silicon, the [native Mac app](https://github.com/SuperagenticAI/SuperagentOS-Mac)
-runs a persistent ARM64 guest with Apple’s Virtualization.framework. Its
-terminal connects over VSOCK even when the guest has no network adapter.
-Open **OS Image** and click **Download** to fetch and verify the
-[official v0.6.1 Apple disk](https://github.com/SuperagenticAI/SuperagentOS/releases/download/v0.6.1/superagentos-0.6.1-arm64-apple.raw.gz). On an M4 Max, the
-unmodified image reached authenticated offline SSH in 3.94 seconds on first boot.
-See the [Mac guide](docs/mac.md) for setup, timings and manual import.
+**[Download SuperagentOS for Mac v0.1.0](https://github.com/SuperagenticAI/SuperagentOS-Mac/releases/download/v0.1.0/SuperagentOS-0.1.0-arm64.dmg)** · [SHA-256](https://github.com/SuperagenticAI/SuperagentOS-Mac/releases/download/v0.1.0/SuperagentOS-0.1.0-arm64.dmg.sha256) · [Mac release notes](https://github.com/SuperagenticAI/SuperagentOS-Mac/releases/tag/v0.1.0)
+
+The signed, Apple-notarized DMG requires Apple Silicon and macOS 14 or later.
+Drag **SuperagentOS** into **Applications**. Choose **Create Machine**, then
+**Create & Start**. The app downloads and verifies the
+[official v0.6.1 Apple disk](https://github.com/SuperagenticAI/SuperagentOS/releases/download/v0.6.1/superagentos-0.6.1-arm64-apple.raw.gz)
+automatically. The Mac needs internet access for the download. The guest can
+stay offline and use its integrated terminal over VSOCK.
+
+On an M4 Max, the unmodified image reached authenticated offline SSH in
+3.94 seconds on first boot. [Mac installation guide](docs/mac.md) ·
+[Native app source](https://github.com/SuperagenticAI/SuperagentOS-Mac)
 
 ## Start a Linux VM
 

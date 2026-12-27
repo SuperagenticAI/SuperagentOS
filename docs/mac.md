@@ -1,6 +1,6 @@
 ---
 title: macOS on Apple silicon
-description: Build the native macOS app, verify an ARM64 Apple disk image, connect over SSH without a network adapter and check that an Agent Space survives a restart.
+description: Install SuperagentOS on Apple silicon, download the verified v0.6.1 ARM64 image automatically and run an Agent Space offline across restarts.
 ---
 
 # Run SuperagentOS on Apple silicon
@@ -10,41 +10,44 @@ runs an ARM64 Linux guest on your Mac using Apple’s Virtualization framework.
 Each machine has its own disk and SSH identity. You can use the integrated
 terminal to run code offline and keep projects in `/work` across restarts.
 
-**SuperagentOS 0.6.1 · Mac app v0.1.0 development preview**
+**Mac app v0.1.0 · Guest OS v0.6.1**
 
-In the app, open **OS Image** and click **Download**. The Mac automatically
-fetches the [official Apple image and checksums](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.1),
-verifies the download and prepares the disk for new machines. The guest
-can stay offline. The Mac needs internet access for this step.
+Choose **Create Machine** and **Create & Start**. On a new installation the
+Mac downloads the [official v0.6.1 Apple image](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.1)
+and its checksum file automatically. You need an internet connection on
+the Mac for this step. No GitHub account is required. Leave **Offline**
+selected to keep the guest disconnected throughout.
 
 ![A running ARM64 machine with Connect, Restart and Stop controls and no network adapter](screenshots/manager-light.png#gh-light-mode-only)
 ![A running ARM64 machine with Connect, Restart and Stop controls and no network adapter](screenshots/manager-dark.png#gh-dark-mode-only)
 
-*The screenshots show an earlier development build with a modified v0.6.0 test guest.*
+On an M4 Max with four virtual CPUs, 4 GiB of RAM and a 40 GiB disk,
+authenticated SSH over VSOCK was ready in **3.94 s on first boot** and
+**3.02 s on subsequent boot**. Both timings start when the Mac starts the VM and
+exclude downloading, verifying and preparing the disk. The full restart
+including shutdown took **3.98 s**. See the
+[hardware test](https://github.com/SuperagenticAI/SuperagentOS-Mac/blob/main/docs/BENCHMARKS.md).
 
-## Apple M4 Max validation
+## Install the app
 
-The [official ARM64 Apple image](https://github.com/SuperagenticAI/SuperagentOS/actions/runs/52099571465)
-passed both SHA-256 checks. The 8 GiB base and its EFI partition stayed
-unchanged. The app required no EFI patching.
+Use an Apple silicon Mac running macOS 14 or later. Download the signed,
+Apple-notarized [SuperagentOS v0.1.0 DMG](https://github.com/SuperagenticAI/SuperagentOS-Mac/releases/download/v0.1.0/SuperagentOS-0.1.0-arm64.dmg)
+and the [SHA-256 checksum](https://github.com/SuperagenticAI/SuperagentOS-Mac/releases/download/v0.1.0/SuperagentOS-0.1.0-arm64.dmg.sha256) from the
+[Mac release](https://github.com/SuperagenticAI/SuperagentOS-Mac/releases/tag/v0.1.0).
+In Terminal, open the folder with both files and run the following command.
 
-| Operation | Time to authenticated offline SSH over VSOCK |
-| --- | ---: |
-| First boot and enrollment | 3.94 s |
-| Subsequent boot | 3.02 s |
-| Full restart, including shutdown | 3.98 s |
+```sh
+shasum -a 256 -c SuperagentOS-0.1.0-arm64.dmg.sha256
+```
 
-These are observations from one M4 Max. Both boots had an active VSOCK
-SSH socket, no failed systemd units and no ordering cycles. The 40 GiB
-sparse disk expanded to a 39.14 GiB ext4 filesystem. Project files survived
-a restart without enrollment media. The test also covered `saos setup`,
-truecolor tmux, terminal resize, clipboard denial and machine rename.
+After the check prints `OK`, open the DMG, drag **SuperagentOS** into
+**Applications**, eject the DMG and open the app. The installer contains
+the Mac app. The Linux disk is a separate download.
 
-## Build the app on your Mac
+### Build from source
 
-Use an Apple silicon Mac with macOS 14 or later and a compatible Xcode
-toolchain with Swift 6.2 or later. The first build downloads pinned Swift
-packages. Run these commands in **Terminal on the Mac**.
+To build locally, use Xcode with Swift 6.2 or later. The first build
+downloads pinned Swift packages. Run these commands in Terminal on the Mac.
 
 ```sh
 git clone https://github.com/SuperagenticAI/SuperagentOS-Mac.git
@@ -60,25 +63,22 @@ Machine** and **Import Image…** on first launch.
 ![The first launch screen with Create Machine and Import Image](screenshots/welcome-light.png#gh-light-mode-only)
 ![The first launch screen with Create Machine and Import Image](screenshots/welcome-dark.png#gh-dark-mode-only)
 
-**Optional import test.** The second command creates a synthetic 8 GiB
-sparse disk, checks both digests and verifies that extending a clone to
-40 GiB preserves the original bytes. It never boots a guest.
+## Automatic download and local import
 
-```sh
-swift test --disable-automatic-resolution
-dist/SuperagentOS.app/Contents/MacOS/SuperagentOS --self-test --test-import
-```
-
-## Import the Apple image
-
-Use **OS Image** and click **Download** for automatic setup. For manual
-import, save these two files from [v0.6.1](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.1) in the same folder.
-The Linux ARM64 ZIP, QCOW2 and installer ISO cannot replace this RAW image.
+The first **Create & Start** fetches the two files below. To download them
+in advance, choose **Import Image…** (⇧⌘I) and **Download**. The app checks
+the published manifest against both SHA-256 values embedded in the app.
+Once the base is cached, new machines can start without a download.
 
 | File | Purpose |
 | --- | --- |
 | [superagentos-0.6.1-arm64-apple.raw.gz](https://github.com/SuperagenticAI/SuperagentOS/releases/download/v0.6.1/superagentos-0.6.1-arm64-apple.raw.gz) | Compressed ARM64 disk with the Apple-compatible EFI bootloader |
 | [superagentos-0.6.1-arm64-apple.sha256](https://github.com/SuperagenticAI/SuperagentOS/releases/download/v0.6.1/superagentos-0.6.1-arm64-apple.sha256) | SHA-256 values for both the compressed file and the expanded `.raw` |
+
+To prepare a Mac without internet access, transfer both files from the
+[v0.6.1 release](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.1)
+in the same folder. The Linux QCOW2 disk and installer ISO are incompatible
+with the Mac importer.
 
 1. Choose **Import Image…** (⇧⌘I), or select **OS Image** in the sidebar.
 2. Click **Choose Image…** and select the `.raw.gz` file. If the app cannot find the matching manifest, use **Choose Checksums…**.
@@ -89,8 +89,8 @@ and checks the 8 GiB disk size, GPT header and expanded SHA-256 digest.
 It caches the verified base read-only and leaves the supplied EFI executable
 intact. Changing the selected image affects future machines only.
 
-Obtain both files from a trusted source. A checksum detects changed bytes.
-An attacker who supplies both files can also supply matching checksums.
+Local imports use the checksum file you select. Obtain both files from a
+trusted source. Someone who replaces both can supply matching checksums.
 
 ## Create a machine
 
@@ -149,7 +149,7 @@ Closing the terminal disconnects SSH and leaves the VM running. To keep a
 shell session across disconnects, start `tmux -T RGB new -s demo`. Detach
 with **Ctrl+B**, then **D**. After reconnecting, run
 `tmux -T RGB attach -t demo`. Restarting Linux ends the session but keeps
-the files. The `-T RGB` option enables 24-bit color in the preview.
+the files. The `-T RGB` option enables 24-bit color in tmux.
 
 ## How the connection works
 
@@ -178,8 +178,8 @@ leaves machine data in place.
 
 | Symptom | What to do |
 | --- | --- |
-| Automatic download fails | Check the Mac’s internet access or use the two manual downloads above. |
-| SHA-256 verification fails | Discard the suspect download and obtain both files from the same trusted build. |
+| The download fails | Check internet access on the Mac. Retry **Download** or import the official pair locally. The guest can remain offline. |
+| SHA-256 verification fails | Discard the suspect download. If the published values differ from those pinned by the app, stop and check for a release advisory. |
 | First boot ends without a trusted host key | Keep the failed disk for inspection. Create a new machine from a verified template. Enrollment is one-time. |
 | A saved host key changes | Stop the machine and investigate the disk and identity. Preserve the original pin. |
 | Shutdown stalls | After 45 seconds, keep waiting or confirm **Force Stop…**. Cutting power can lose unsaved work or damage the disk. |

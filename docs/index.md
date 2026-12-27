@@ -18,7 +18,7 @@ SuperagentOS 0.6.1 / Apple Silicon · Linux · Bare Metal
 
 SuperagentOS is a headless Linux operating system built for autonomous coding agents. It keeps memory on disk, resumes interrupted recursive tasks and supports independent verification.
 
-[Run on Mac](mac.md) [Start on Linux](quickstart.md) [Why an Agent OS →](vision.md)
+[Download for Mac](https://github.com/SuperagenticAI/SuperagentOS-Mac/releases/download/v0.1.0/SuperagentOS-0.1.0-arm64.dmg) [Start on Linux](quickstart.md) [Why an Agent OS →](vision.md)
 
 </div>
 <div class="sa-terminal" markdown="1">
@@ -59,11 +59,11 @@ SuperagentOS is a headless Linux operating system built for autonomous coding ag
 
 Create a Linux machine on Apple Silicon with Apple’s Virtualization.framework. Each guest has a sparse disk on APFS. No Docker, QEMU, Homebrew or UTM is required.
 
-Click **Download** in **OS Image** to fetch and verify the Apple disk. On an M4 Max, first boot to authenticated SSH took **3.94 seconds** with no EFI changes.
+Install the signed, Apple-notarized v0.1.0 DMG on macOS 14 or later. **Create & Start** downloads and verifies the v0.6.1 image on first use. On an M4 Max, first boot to authenticated SSH took **3.94 seconds** with no EFI changes.
 
 Choose **Connect**, **Restart** or **Stop** in the manager. Offline is the default. SwiftTerm connects over VSOCK without a network adapter and blocks OSC 52 clipboard requests.
 
-[Run on Mac](mac.md){ .sa-button } [View source on GitHub →](https://github.com/SuperagenticAI/SuperagentOS-Mac)
+[Download for Mac](https://github.com/SuperagenticAI/SuperagentOS-Mac/releases/download/v0.1.0/SuperagentOS-0.1.0-arm64.dmg){ .sa-button } [Installation guide →](mac.md) · [GitHub](https://github.com/SuperagenticAI/SuperagentOS-Mac)
 
 </div>
 
