@@ -33,6 +33,14 @@ chroot "$root" grub-mkstandalone --format="$efi" --locales="" --fonts="" \
     --modules="part_gpt ext2 search search_fs_uuid linux normal" \
     --output=/tmp/disk.efi "boot/grub/grub.cfg=/tmp/disk.cfg"
 mv "$root/tmp/disk.efi" "$vm/$filename"
+if [[ $arch == arm64 && ${SAOS_APPLE_RAW:-0} == 1 ]]; then
+    sed -i 's/console=ttyAMA0,115200n8$/console=hvc0/' "$root/tmp/disk.cfg"
+    grep -q ' console=hvc0$' "$root/tmp/disk.cfg"
+    chroot "$root" grub-mkstandalone --format="$efi" --locales="" --fonts="" \
+        --modules="part_gpt ext2 search search_fs_uuid linux normal" \
+        --output=/tmp/apple.efi "boot/grub/grub.cfg=/tmp/disk.cfg"
+    mv "$root/tmp/apple.efi" "$vm/apple.efi"
+fi
 rm "$root/tmp/disk.cfg"
 # All identities are generated independently in writable instance overlays.
 rm -f "$root/etc/machine-id" "$root/var/lib/dbus/machine-id" \
@@ -64,3 +72,13 @@ dd if="$vm/root.img" of="$vm/disk.raw" bs=1M seek=129 conv=sparse,notrunc status
 qemu-img convert -f raw -O qcow2 -c "$vm/disk.raw" "$vm/$name.qcow2"
 mv "$vm/$name.qcow2" "out/$name.qcow2"
 (cd out && sha256sum "$name.iso" "$name.packages.tsv" "$name.qcow2" > "$name.sha256")
+
+# Finish the Linux artifacts first. Only the Apple ESP uses the Virtio console.
+if [[ -f $vm/apple.efi ]]; then
+    mcopy -o -i "$vm/esp.img" "$vm/apple.efi" "::/EFI/BOOT/$filename"
+    dd if="$vm/esp.img" of="$vm/disk.raw" bs=1M seek=1 conv=notrunc status=none
+    mv "$vm/disk.raw" "$vm/$name-apple.raw"
+    gzip -n -6 -c "$vm/$name-apple.raw" > "$vm/$name-apple.raw.gz"
+    (cd "$vm" && sha256sum "$name-apple.raw.gz" "$name-apple.raw" > "$name-apple.sha256")
+    mv "$vm/$name-apple.raw.gz" "$vm/$name-apple.sha256" out/
+fi

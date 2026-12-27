@@ -28,3 +28,17 @@ find_seed() {
     echo "Missing or ambiguous SAOS_SEED. Last scan ($reason)." >&2
     return 1
 }
+
+# Apple VZ exposes its image-backed, read-only FAT seed as a fixed USB disk.
+# Only a freshly consumed template can use this exception, never live media.
+valid_seed_media() {
+    local template=$1 vm_type=$2 seed=$3 media
+    if [[ $vm_type == apple ]]; then
+        [[ $template == 1 && $seed == /dev/sda ]] || return 1
+        media=$(lsblk -bdnro RM,RO,TRAN,SIZE "$seed") || return 1
+        [[ $media == '0 1 usb 8388608' ]]
+    else
+        media=$(lsblk -dnro RM "$seed") || return 1
+        [[ $media == 1 ]]
+    fi
+}

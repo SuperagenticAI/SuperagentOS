@@ -1,7 +1,7 @@
 [Unit]
 Description=Prepare SuperagentOS SSH identity and operator key
 After=local-fs.target systemd-udev-trigger.service
-Before=ssh.service getty@tty1.service
+Before=ssh.service sshd-vsock.socket getty@tty1.service
 
 [Service]
 Type=oneshot

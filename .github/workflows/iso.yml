@@ -48,7 +48,8 @@ jobs:
       - name: Build signed-archive Debian base and installer
         run: |
           mkdir -p out
-          sudo make iso
+          export SAOS_APPLE_RAW=${{ matrix.arch == 'arm64' && '1' || '0' }}
+          sudo make iso SAOS_APPLE_RAW="$SAOS_APPLE_RAW"
           make verify
       - name: Verify template enrollment and growth with the Linux launcher
         shell: bash
@@ -102,6 +103,16 @@ jobs:
           name: invoice-example-${{ matrix.arch }}
           path: out/public-${{ matrix.arch }}/
           if-no-files-found: error
+      - name: Save Apple template separately for native Mac validation
+        if: matrix.arch == 'arm64'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: superagentos-arm64-apple
+          path: |
+            out/*-arm64-apple.raw.gz
+            out/*-arm64-apple.sha256
+          compression-level: 0
+          if-no-files-found: error
       - name: Save boot-tested media
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -113,6 +124,6 @@ jobs:
             out/superagentos-*.axbench.json
             out/saos-vm-linux.tar.gz
             out/superagentos-*.packages.tsv
-            out/superagentos-*.sha256
+            out/superagentos-*-${{ matrix.arch }}.sha256
           compression-level: 0
           if-no-files-found: error

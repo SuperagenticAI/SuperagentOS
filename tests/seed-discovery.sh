@@ -28,3 +28,33 @@ for mode in absent duplicate broken; do
     if result=$(find_seed) || [[ -n $result ]]; then exit 1; fi
 done
 echo "PASS delayed seed, busy queue, partial inventory, missing and duplicate labels"
+
+# Exercise the same policy as enroll without touching block devices.
+lsblk() {
+    case "$*" in
+        '-bdnro RM,RO,TRAN,SIZE /dev/sda') echo "$properties" ;;
+        '-dnro RM '*) echo "${properties%% *}" ;;
+        *) return 1 ;;
+    esac
+    [[ $mode != failed ]]
+}
+reject() {
+    if valid_seed_media "$@"; then echo "Unexpected seed acceptance: $*" >&2; exit 1; fi
+}
+mode=ok
+properties='0 1 usb 8388608'
+valid_seed_media 1 apple /dev/sda
+reject 0 apple /dev/sda
+reject 1 apple /dev/sdb
+reject 1 kvm /dev/sda
+reject 0 '' /dev/sda
+mode=failed
+reject 1 apple /dev/sda
+mode=ok
+for properties in '1 1 usb 8388608' '0 0 usb 8388608' '0 1 sata 8388608' '0 1 usb 8388607'; do
+    reject 1 apple /dev/sda
+done
+properties='1 1 usb 8388608'
+valid_seed_media 1 kvm /dev/sr0
+valid_seed_media 0 '' /dev/sdb1
+echo "PASS Apple template USB restrictions and ordinary removable media"

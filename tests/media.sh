@@ -50,6 +50,22 @@ while read -r source; do
 done < build/overlay.list
 echo "PASS $name: EFI, filesystem, manifest, identity and guest programs"
 python3 tests/disk.py "out/$name.qcow2" "$tmp"
+if [[ $arch == arm64 && ${SAOS_APPLE_RAW:-0} == 1 ]]; then
+    # disk.py already scanned the Linux root for identities. Only the ESP may differ.
+    apple="$name-apple"
+    ln -s "$PWD/out/$apple.raw.gz" "$tmp/$apple.raw.gz"
+    gzip -dc "$tmp/$apple.raw.gz" | dd of="$tmp/$apple.raw" bs=1M conv=sparse status=none
+    (cd "$tmp" && sha256sum -c -) < "out/$apple.sha256"
+    cmp -n 1048576 "$tmp/disk.raw" "$tmp/$apple.raw"
+    cmp -i 135266304 "$tmp/disk.raw" "$tmp/$apple.raw"
+    mcopy -i "$tmp/$apple.raw@@1048576" ::/EFI/BOOT/BOOTAA64.EFI "$tmp/apple.efi"
+    [[ -s $tmp/apple.efi ]]
+    if cmp -s "$tmp/disk.efi" "$tmp/apple.efi"; then
+        echo "Apple image retained the Linux console loader" >&2
+        exit 1
+    fi
+    echo "PASS $apple checksums, shared GPT and clean root, distinct EFI loader"
+fi
 
 # Published v0.5.0 release asset sizes in bytes. Report growth for human review.
 if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then

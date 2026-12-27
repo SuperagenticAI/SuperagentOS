@@ -12,6 +12,7 @@ rootfs/etc/systemd/network/20-wired.network
 rootfs/etc/systemd/system.conf.d/10-superagentos.conf
 rootfs/etc/systemd/system/saos-enroll.service
 rootfs/etc/systemd/system/ssh.service.d/10-superagentos.conf
+rootfs/etc/systemd/system/sshd-vsock.socket.d/10-superagentos.conf
 rootfs/etc/systemd/zram-generator.conf
 rootfs/usr/local/bin/saos
 rootfs/usr/local/bin/saos-probe

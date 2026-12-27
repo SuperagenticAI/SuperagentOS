@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# An installed disk can accept removable enrollment exactly once, and only
+# An installed disk can accept seed enrollment exactly once, and only
 # when provisioned as an uninitialized VM template by the image builder.
 set -euo pipefail
 umask 077
 key=/etc/superagentos/authorized_keys
 marker=/etc/superagentos/first-boot
 host=/etc/ssh/ssh_host_ed25519_key
+template=0
+vm_type=
 if [[ -e $marker ]]; then
     # Consume before reading any seed. Missing/invalid media burns this
     # overlay's enrollment opportunity. Never reopen on loss of a key.
     rm -- "$marker"
     sync -f /etc/superagentos
     [[ ! -e $key && ! -e $host && ! -e $host.pub ]]
-    systemd-detect-virt --vm --quiet
+    template=1
+    vm_type=$(systemd-detect-virt --vm)
     [[ $(findmnt -no SOURCE /) == /dev/vda2 ]]
     [[ $(lsblk -dnro SERIAL /dev/vda) == SAOS-INSTANCE ]]
     # growpart reports 1/NOCHANGE for an overlay at base size.
@@ -35,14 +38,14 @@ elif [[ ! -s $key ]] && { ! grep -qw 'boot=live' /proc/cmdline || [[ ! -f /run/l
 fi
 
 if [[ ! -s $key ]]; then
-    echo 'Waiting for removable SAOS_SEED media containing agent.pub.'
+    echo 'Waiting for SAOS_SEED media containing agent.pub.'
     # shellcheck source=rootfs/usr/local/lib/superagentos/seed.sh
     source /usr/local/lib/superagentos/seed.sh
     seed=$(find_seed)
-    echo 'Found one SAOS_SEED. Checking removable media.'
-    [[ -b $seed && $(lsblk -dnro RM "$seed") == 1 ]] || {
-        echo 'Refusing a non-removable seed.' >&2; exit 1
-    }
+    echo 'Found one SAOS_SEED. Checking enrollment media.'
+    if [[ ! -b $seed ]] || ! valid_seed_media "$template" "$vm_type" "$seed"; then
+        echo 'Refusing unsupported enrollment media.' >&2; exit 1
+    fi
     dir=$(mktemp -d /run/enroll.XXXXXXXX)
     cleanup() {
         if mountpoint -q "$dir"; then umount "$dir"; fi
