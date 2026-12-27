@@ -6,6 +6,15 @@ In a [SuperagentOS verification test](benchmarks.md#what-survived-an-interruptio
 
 That distinction shapes how we design an operating system for autonomous work. What should the machine remember after a restart? Which decisions should stay outside the agent’s control?
 
+## Launch Film
+
+<div class="sa-film" markdown="1">
+<iframe src="https://www.youtube-nocookie.com/embed/ytpyPU6Zjn8?rel=0" title="SuperagentOS Official Launch Film (0:56)" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+
+[Watch on YouTube](https://www.youtube.com/watch?v=ytpyPU6Zjn8) · 0:56
+
+</div>
+
 ## How the first user changed
 
 ### 01 / Desktop operating systems

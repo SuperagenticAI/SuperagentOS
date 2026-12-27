@@ -39,6 +39,15 @@ SuperagentOS is a headless Linux operating system built for autonomous coding ag
 
 [Download SuperagentOS 0.6.1](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.1) · [Linux measurements from v0.6.0](benchmarks.md) · [UEFI installation guide](installation.md)
 
+## Launch Film
+
+<div class="sa-film" markdown="1">
+<iframe src="https://www.youtube-nocookie.com/embed/ytpyPU6Zjn8?rel=0" title="SuperagentOS Official Launch Film (0:56)" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+
+[Watch on YouTube](https://www.youtube.com/watch?v=ytpyPU6Zjn8) · 0:56
+
+</div>
+
 ## From Human OS to Agent OS
 
 <div class="sa-eras" markdown="1">

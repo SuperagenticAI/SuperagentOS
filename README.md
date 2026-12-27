@@ -4,13 +4,20 @@
   <a href="https://github.com/SuperagenticAI/SuperagentOS-Mac/releases/download/v0.1.0/SuperagentOS-0.1.0-arm64.dmg"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
   <a href="docs/quickstart.md">Start on Linux</a> &nbsp; · &nbsp;
   <a href="https://superagenticai.github.io/SuperagentOS/">Documentation</a> &nbsp; · &nbsp;
+  <a href="https://www.youtube.com/watch?v=ytpyPU6Zjn8">Watch Launch Film (0:56)</a> &nbsp; · &nbsp;
   <a href="docs/architecture.md">Architecture</a> &nbsp; · &nbsp;
   <a href="docs/benchmarks.md">Benchmarks</a> &nbsp; · &nbsp;
   <a href="#contributing">Contributing</a> &nbsp; · &nbsp;
   <a href="https://github.com/SuperagenticAI/SuperagentOS/releases">Releases</a>
 </p>
 
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=ytpyPU6Zjn8"><img src="docs/brand/launch.png" width="720" alt="Watch the SuperagentOS Official Launch Film (0:56)"></a>
+</p>
+
 # SuperagentOS
+
+**Alpha:** Start with a dedicated VM and disposable data. [State of the OS](#state-of-the-os)
 
 Give a coding agent root access on a computer of its own. SuperagentOS is a
 headless Linux distribution where an agent can install packages, write code
@@ -177,6 +184,15 @@ the submitted artifact, image and test suite.
 | Build the operating system | [Build instructions](docs/build.md) · [Test coverage](docs/validation.md) · [Engineering milestones](docs/milestones.md) |
 
 [Search the documentation](https://superagenticai.github.io/SuperagentOS/) · [Build the site locally](DOCUMENTATION.md)
+
+## State of the OS
+
+SuperagentOS is in alpha. We have tested Linux VMs on AMD64 and ARM64 and
+the [Mac app on an M4 Max](docs/mac.md). Bare-metal support depends on your
+firmware and devices. Check the [hardware guide](docs/hardware.md) before installing.
+
+Agents have root access inside the guest. Keep personal credentials off the
+machine and back up work outside the VM. See [what we test](docs/validation.md).
 
 ## Contributing
 
