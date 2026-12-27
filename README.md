@@ -11,10 +11,6 @@
   <a href="https://github.com/SuperagenticAI/SuperagentOS/releases">Releases</a>
 </p>
 
-<p align="center">
-  <a href="https://www.youtube.com/watch?v=ytpyPU6Zjn8"><img src="docs/brand/launch.png" width="720" alt="Watch the SuperagentOS Official Launch Film (0:56)"></a>
-</p>
-
 # SuperagentOS
 
 **Alpha:** Start with a dedicated VM and disposable data. [State of the OS](#state-of-the-os)
@@ -22,6 +18,11 @@
 Give a coding agent root access on a computer of its own. SuperagentOS is a
 headless Linux distribution where an agent can install packages, write code
 and resume unfinished work after a reboot.
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=ytpyPU6Zjn8"><strong>▶ Watch Launch Film (0:56)</strong></a><br><br>
+  <a href="https://www.youtube.com/watch?v=ytpyPU6Zjn8"><img src="docs/brand/launch.png" width="720" alt="Watch the SuperagentOS Official Launch Film (0:56)"></a>
+</p>
 
 | [First Python result](docs/benchmarks.md) | AMD64 VM image | [Architectures](docs/build.md) | [Project license](LICENSE) |
 | :---: | :---: | :---: | :---: |
