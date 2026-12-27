@@ -10,19 +10,35 @@ runs an ARM64 Linux guest on your Mac using Apple’s Virtualization framework.
 Each machine has its own disk and SSH identity. You can use the integrated
 terminal to run code offline and keep projects in `/work` across restarts.
 
-**Development preview · v0.1.0**
+**SuperagentOS 0.6.1 · Mac app v0.1.0 development preview**
 
-You can build and test the app from source. The v0.6.1 Apple RAW image
-needed for first boot is still pending publication. The ARM64 ZIP, QCOW2
-disk and installer ISO in the [v0.6.0 release](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.0)
-are incompatible with the Mac importer.
+In the app, open **OS Image** and click **Download**. The Mac automatically
+fetches the [official Apple image and checksums](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.1),
+verifies the download and prepares the disk for new machines. The guest
+can stay offline. The Mac needs internet access for this step.
 
 ![A running ARM64 machine with Connect, Restart and Stop controls and no network adapter](screenshots/manager-light.png#gh-light-mode-only)
 ![A running ARM64 machine with Connect, Restart and Stop controls and no network adapter](screenshots/manager-dark.png#gh-dark-mode-only)
 
-*The screenshots show a local development build on an M4 Max. The v0.6.0
-guest is a modified test clone. Validation of the official v0.6.1 image on
-Mac is pending.*
+*The screenshots show an earlier development build with a modified v0.6.0 test guest.*
+
+## Apple M4 Max validation
+
+The [official ARM64 Apple image](https://github.com/SuperagenticAI/SuperagentOS/actions/runs/52099571465)
+passed both SHA-256 checks. The 8 GiB base and its EFI partition stayed
+unchanged. The app required no EFI patching.
+
+| Operation | Time to authenticated offline SSH over VSOCK |
+| --- | ---: |
+| First boot and enrollment | 3.94 s |
+| Subsequent boot | 3.02 s |
+| Full restart, including shutdown | 3.98 s |
+
+These are observations from one M4 Max. Both boots had an active VSOCK
+SSH socket, no failed systemd units and no ordering cycles. The 40 GiB
+sparse disk expanded to a 39.14 GiB ext4 filesystem. Project files survived
+a restart without enrollment media. The test also covered `saos setup`,
+truecolor tmux, terminal resize, clipboard denial and machine rename.
 
 ## Build the app on your Mac
 
@@ -44,10 +60,9 @@ Machine** and **Import Image…** on first launch.
 ![The first launch screen with Create Machine and Import Image](screenshots/welcome-light.png#gh-light-mode-only)
 ![The first launch screen with Create Machine and Import Image](screenshots/welcome-dark.png#gh-dark-mode-only)
 
-**Without an Apple image**, you can still run the unit tests and verify
-the import path. The second command creates a synthetic 8 GiB sparse disk,
-checks both SHA-256 digests and verifies that extending a clone to 40 GiB
-preserves the original bytes. It never boots a guest.
+**Optional import test.** The second command creates a synthetic 8 GiB
+sparse disk, checks both digests and verifies that extending a clone to
+40 GiB preserves the original bytes. It never boots a guest.
 
 ```sh
 swift test --disable-automatic-resolution
@@ -56,14 +71,14 @@ dist/SuperagentOS.app/Contents/MacOS/SuperagentOS --self-test --test-import
 
 ## Import the Apple image
 
-Check the [OS release assets](https://github.com/SuperagenticAI/SuperagentOS/releases)
-for the two Apple files. Keep them in the same folder. If you have a trusted
-validation build, you can import the same pair locally.
+Use **OS Image** and click **Download** for automatic setup. For manual
+import, save these two files from [v0.6.1](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.1) in the same folder.
+The Linux ARM64 ZIP, QCOW2 and installer ISO cannot replace this RAW image.
 
 | File | Purpose |
 | --- | --- |
-| `superagentos-0.6.1-arm64-apple.raw.gz` | Compressed ARM64 disk with the Apple-compatible EFI bootloader |
-| `superagentos-0.6.1-arm64-apple.sha256` | SHA-256 values for both the compressed file and the expanded `.raw` |
+| [superagentos-0.6.1-arm64-apple.raw.gz](https://github.com/SuperagenticAI/SuperagentOS/releases/download/v0.6.1/superagentos-0.6.1-arm64-apple.raw.gz) | Compressed ARM64 disk with the Apple-compatible EFI bootloader |
+| [superagentos-0.6.1-arm64-apple.sha256](https://github.com/SuperagenticAI/SuperagentOS/releases/download/v0.6.1/superagentos-0.6.1-arm64-apple.sha256) | SHA-256 values for both the compressed file and the expanded `.raw` |
 
 1. Choose **Import Image…** (⇧⌘I), or select **OS Image** in the sidebar.
 2. Click **Choose Image…** and select the `.raw.gz` file. If the app cannot find the matching manifest, use **Choose Checksums…**.
@@ -163,7 +178,7 @@ leaves machine data in place.
 
 | Symptom | What to do |
 | --- | --- |
-| The Apple release is unavailable | Check the published assets for both Apple files. Until they are available, use the nonbooting import test above. |
+| Automatic download fails | Check the Mac’s internet access or use the two manual downloads above. |
 | SHA-256 verification fails | Discard the suspect download and obtain both files from the same trusted build. |
 | First boot ends without a trusted host key | Keep the failed disk for inspection. Create a new machine from a verified template. Enrollment is one-time. |
 | A saved host key changes | Stop the machine and investigate the disk and identity. Preserve the original pin. |

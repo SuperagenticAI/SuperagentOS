@@ -49,7 +49,7 @@ saos agent run superqode -- --version
 saos agent run superqode -- auth --help
 ```
 
-On a new 0.6.0 image, the plan selects the pinned SuperQode 2.51.1 wheels.
+On a new 0.6.1 image, the plan selects the pinned SuperQode 2.51.1 wheels.
 The readiness check covers the installed files and project directory. For a
 model-backed session, follow the [SuperQode guide](https://docs.superqode.dev/)
 and give the guest only credentials intended for that machine. You can also

@@ -20,7 +20,7 @@ and resume unfinished work after a reboot.
 | :---: | :---: | :---: | :---: |
 | **9.025 s** | **331.1 MiB** | **AMD64 + ARM64** | **Apache 2.0** |
 
-Median time from launch to a checked file on five fresh AMD64 KVM guests with
+Measured on v0.6.0. Median time from launch to a checked file on five fresh AMD64 KVM guests with
 the image already downloaded. Client setup, login to a provider and inference
 are separate. [See the five trials](docs/benchmarks.md).
 
@@ -50,7 +50,10 @@ that lives on that machine.
 On Apple Silicon, the [native Mac app](https://github.com/SuperagenticAI/SuperagentOS-Mac)
 runs a persistent ARM64 guest with Apple’s Virtualization.framework. Its
 terminal connects over VSOCK even when the guest has no network adapter.
-See the [Mac preview guide](docs/mac.md) for build and image requirements.
+Open **OS Image** and click **Download** to fetch and verify the
+[official v0.6.1 Apple disk](https://github.com/SuperagenticAI/SuperagentOS/releases/download/v0.6.1/superagentos-0.6.1-arm64-apple.raw.gz). On an M4 Max, the
+unmodified image reached authenticated offline SSH in 3.94 seconds on first boot.
+See the [Mac guide](docs/mac.md) for setup, timings and manual import.
 
 ## Start a Linux VM
 
@@ -62,9 +65,9 @@ The `saos-vm` launcher runs on Linux with QEMU. On an Intel Mac, run
 these commands on a Linux host or in a Linux VM with QEMU support.
 
 On a Linux host with Python 3.11+, [install QEMU and the UEFI firmware](docs/quickstart.md#prepare-the-host).
-Download the [SuperagentOS 0.6.0 release](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.0)
-for your host. Choose `superagentos-0.6.0-amd64.zip` for Intel or AMD x86-64
-and `superagentos-0.6.0-arm64.zip` for ARM64. Download `SHA256SUMS` from the
+Download the [SuperagentOS 0.6.1 release](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.1)
+for your host. Choose [superagentos-0.6.1-amd64.zip](https://github.com/SuperagenticAI/SuperagentOS/releases/download/v0.6.1/superagentos-0.6.1-amd64.zip) for Intel or AMD x86-64
+and [superagentos-0.6.1-arm64.zip](https://github.com/SuperagenticAI/SuperagentOS/releases/download/v0.6.1/superagentos-0.6.1-arm64.zip) for ARM64. Download [SHA256SUMS](https://github.com/SuperagenticAI/SuperagentOS/releases/download/v0.6.1/SHA256SUMS) from the
 same release and [verify the ZIP](docs/quickstart.md#download-and-check-the-image)
 before extracting it into a permanent directory. The images are unsigned.
 
@@ -120,9 +123,9 @@ computer, read the [hardware checklist](docs/hardware.md) before using the
 
 ## Bring your own intelligence
 
-| SuperagentOS 0.6.0 | System details |
+| SuperagentOS 0.6.1 | System details |
 | :--- | :--- |
-| **Images** | UEFI installer ISO and preinstalled QCOW2 for AMD64 and ARM64 |
+| **Images** | UEFI ISO and QCOW2 for AMD64 and ARM64, plus Apple Silicon RAW |
 | **System** | Debian 13, systemd, ext4, APT, wired DHCP, firewall and key-only SSH |
 | **Included** | Bash, Python 3, Git, GitHub CLI, tmux, Make, jq, curl and ripgrep |
 | **Optional** | Codex, Claude Code, Antigravity CLI, Grok Build, SuperQode, uv and Monty |

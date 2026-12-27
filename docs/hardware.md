@@ -7,8 +7,8 @@ Allow at least 3 GiB RAM. Generic ARM64 UEFI support varies by board.
 
 ## Start without installing
 
-1. On a trusted operator computer, download the ISO and matching SHA-256
-    manifest from the same trusted [build](quickstart.md#download-and-check-the-image). Choose AMD64 for Intel and AMD PCs,
+1. On a trusted operator computer, download the [v0.6.1 ZIP](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.1)
+    and [verify the archive and its ISO](quickstart.md#download-and-check-the-image). Choose AMD64 for Intel and AMD PCs,
     or ARM64 for compatible AArch64 hardware. Compare the entire ISO digest
     with its line in the manifest. The media are unsigned.
 2. Write the ISO as a disk image to a spare USB drive with a trusted imaging

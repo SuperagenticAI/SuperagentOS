@@ -37,7 +37,7 @@ SuperagentOS is a headless Linux operating system built for autonomous coding ag
 
 </div>
 
-The Mac app is a development preview. Linux downloads and [benchmark results](benchmarks.md) use v0.6.0. For a dedicated physical machine, see the [UEFI installation guide](installation.md).
+[Download SuperagentOS 0.6.1](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.1) · [Linux measurements from v0.6.0](benchmarks.md) · [UEFI installation guide](installation.md)
 
 ## From Human OS to Agent OS
 
@@ -58,6 +58,8 @@ The Mac app is a development preview. Linux downloads and [benchmark results](be
 ## Native macOS App
 
 Create a Linux machine on Apple Silicon with Apple’s Virtualization.framework. Each guest has a sparse disk on APFS. No Docker, QEMU, Homebrew or UTM is required.
+
+Click **Download** in **OS Image** to fetch and verify the Apple disk. On an M4 Max, first boot to authenticated SSH took **3.94 seconds** with no EFI changes.
 
 Choose **Connect**, **Restart** or **Stop** in the manager. Offline is the default. SwiftTerm connects over VSOCK without a network adapter and blocks OSC 52 clipboard requests.
 

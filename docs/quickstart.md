@@ -45,13 +45,13 @@ can take several minutes. For physical hardware, start with the
 
 ## Download and check the image
 
-Open [SuperagentOS 0.6.0](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.0)
-and download `SHA256SUMS` and one OS archive into a new directory.
+Open [SuperagentOS 0.6.1](https://github.com/SuperagenticAI/SuperagentOS/releases/tag/v0.6.1)
+and download [SHA256SUMS](https://github.com/SuperagenticAI/SuperagentOS/releases/download/v0.6.1/SHA256SUMS) and one OS archive into a new directory.
 
 | Linux host | OS archive |
 | --- | --- |
-| Intel or AMD x86-64 (`x86_64`) | `superagentos-0.6.0-amd64.zip` |
-| ARM64 (`aarch64`) | `superagentos-0.6.0-arm64.zip` |
+| Intel or AMD x86-64 (`x86_64`) | [superagentos-0.6.1-amd64.zip](https://github.com/SuperagenticAI/SuperagentOS/releases/download/v0.6.1/superagentos-0.6.1-amd64.zip) |
+| ARM64 (`aarch64`) | [superagentos-0.6.1-arm64.zip](https://github.com/SuperagenticAI/SuperagentOS/releases/download/v0.6.1/superagentos-0.6.1-arm64.zip) |
 
 Each ZIP contains the installer ISO, preinstalled QCOW2, matching Linux
 launcher, package manifest, measurements and checksums. The source archives
@@ -61,7 +61,7 @@ In the download directory, run the following commands. For ARM64, replace
 `amd64` with `arm64` on the first line. Stop if verification fails.
 
 ```sh
-archive=superagentos-0.6.0-amd64.zip
+archive=superagentos-0.6.1-amd64.zip
 awk -v name="$archive" '$2 == name' SHA256SUMS | sha256sum -c - &&
   unzip "$archive" -d "${archive%.zip}" &&
   cd "${archive%.zip}"

@@ -68,7 +68,7 @@ this address. Keep the capital letters and the trailing slash in `/SuperagentOS/
   matching `VERSION` is in the history of `main`, then pins the links to that tag.
   After tagging a release, run **Publish documentation** on `main` to refresh
   the links. Pushing a tag alone does not trigger deployment.
-  To preview the tagged links locally set `SAOS_SOURCE_REF=v0.6.0` for the build.
+  To preview the tagged links locally set `SAOS_SOURCE_REF=v0.6.1` for the build.
 - Check command examples against the matching OS version. Label host,
   guest and QA commands separately. Use synthetic data in screenshots.
 - Keep [console illustrations](docs/brand/README.md) distinct from CLI
