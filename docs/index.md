@@ -19,27 +19,10 @@ Give an agent its own Linux machine. It can install packages, write code in a pe
 [Run on Mac](mac.md) [Start on Linux](quickstart.md) [Architecture](architecture.md)
 
 </div>
-<div class="sa-shell" markdown="1">
+<div class="sa-manager" markdown="1">
 
-![SuperagentOS](brand/superagentos.svg) Agent Space &nbsp; / &nbsp; SSH
-
-```console
-$ saos provision --space demo --apply \
-    | jq .space
-{
-  "action": "create",
-  "name": "demo",
-  "path": "/work/demo",
-  "repository": null
-}
-$ saos ready --space demo --json \
-    | jq .ready
-true
-$ saos exec --space demo -- \
-    python3 -c 'print(sum(range(101)))' \
-    | jq -r .stdout
-5050
-```
+![A running ARM64 machine with Connect, Restart and Stop controls and no network adapter](screenshots/manager-light.png#gh-light-mode-only)
+![A running ARM64 machine with Connect, Restart and Stop controls and no network adapter](screenshots/manager-dark.png#gh-dark-mode-only)
 
 </div>
 </div>
@@ -72,7 +55,7 @@ Connect an external agent over SSH or run `saos setup` in the guest. Choose the 
 
 </div>
 
-[![Client and tool selection in the saos setup terminal](brand/setup-terminal.png)](brand/setup-terminal.png)
+[![The integrated SwiftTerm terminal running saos setup on an M4 Max](screenshots/setup.png)](screenshots/setup.png)
 
 </div>
 

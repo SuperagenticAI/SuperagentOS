@@ -57,9 +57,9 @@
 .sa-home .headerlink { display: none }
 .sa-hero {
   display: grid;
-  grid-template-columns: 1.16fr 1fr;
+  grid-template-columns: 1fr 1.12fr;
   align-items: center;
-  gap: clamp(1.25rem, 5vw, 4rem);
+  gap: clamp(1.25rem, 3vw, 2.5rem);
   padding: clamp(1.8rem, 4vw, 3.2rem) 0 clamp(2.4rem, 6vw, 4rem);
   border-bottom: 1px solid var(--sa-line);
 }
@@ -101,39 +101,17 @@
 }
 .sa-intro p:last-child a:first-child { background: #ffc150; border-color: #ffc150; color: #201127 }
 .sa-intro p:last-child a:hover { box-shadow: 0 0 0 2px var(--md-typeset-a-color) }
-.sa-shell {
-  min-width: 0;
-  background: #0b0913;
-  position: relative;
-  border-radius: .86rem;
-  border: 1px solid #574364;
+.sa-manager { min-width: 0 }
+.sa-manager p { margin: 0; line-height: 0 }
+.sa-manager img {
+  width: 100%;
   box-shadow: 0 1rem 3rem -1.25rem #8f39f65c, .9rem .8rem 2.5rem -1.4rem #ff553c40;
-  overflow: hidden;
 }
-.sa-shell p {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: .6rem;
-  padding: .65rem 1.1rem;
-  font: .68rem var(--md-code-font);
-  color: #ebe3f8;
-  border-bottom: 1px solid #342a44;
-  background: #1a1426;
+.md-typeset img:where([src*="screenshots/create-"]) {
+  display: block;
+  width: min(100%, 468px);
+  margin-inline: auto;
 }
-.sa-shell p img { width: 1.27rem }
-.sa-shell .highlight, .sa-shell pre { margin: 0 }
-.sa-shell .highlight pre>code {
-  font-size: clamp(.61rem, 1.12vw, .75rem);
-  padding: 1.15rem 1.25rem;
-  line-height: 1.65;
-  background: transparent;
-  color: #f5efff;
-}
-.sa-shell .highlight .gp { color: #ffc35e; font-weight: 700 }
-.sa-shell .highlight .go { color: #bfb4d4 }
-.sa-shell .highlight :is(.nb,.s1,.p,.w) { color: #ddaaff }
-.sa-shell .md-code__nav, .sa-shell .md-clipboard { display: none }
 .sa-home h2 { margin: 1.5em 0 .9em; font-size: 1.4rem }
 .sa-paths { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; counter-reset: path }
 .sa-paths>div {
@@ -166,13 +144,11 @@
   }
   .sa-paths { grid-template-columns: 1fr }
   .sa-paths>div:not(:last-child)::before { content: "0" counter(path) "  ↓" }
-  .sa-shell .highlight pre>code { font-size: .7rem }
 }
 @media (max-width: 28rem) {
   .sa-home { padding-inline: 0 }
   .sa-intro p:first-child { font-size: .55rem }
   .sa-intro p:last-child a { padding: .53rem .64rem; font-size: .71rem }
-  .sa-shell .highlight pre>code { white-space: pre-wrap; overflow-wrap: anywhere; padding: .85rem; font-size: .62rem }
 }
 @media (forced-colors: active), print {
   .sa-intro h1 em { background: none; -webkit-text-fill-color: currentColor }
